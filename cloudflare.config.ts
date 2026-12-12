@@ -1,0 +1,20 @@
+import { bindings, defineConfig, defineWorker, triggers } from "cf/config";
+
+export default defineConfig({
+  worker: defineWorker({
+    name: "aisitebijia",
+    entrypoint: "./worker/index.ts",
+    compatibilityDate: "2026-12-12",
+    compatibilityFlags: ["nodejs_compat"],
+    assets: {
+      htmlHandling: "none",
+      notFoundHandling: "none",
+      runWorkerFirst: ["/*", "!/_next/static/*", "!/*/_next/static/*"],
+    },
+    // Was vercel.json "crons": /api/cron/collect-prices at 02:00 UTC daily
+    triggers: [triggers.scheduled({ schedule: "0 2 * * *" })],
+    env: {
+      ASSETS: bindings.assets(),
+    },
+  }),
+});
