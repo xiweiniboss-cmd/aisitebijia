@@ -1,3 +1,4 @@
+import { recordCrawlLog } from "@/lib/crawl-log";
 import { loadTargets, runPriceCollection } from "../../../../../scripts/collect-prices.mjs";
 
 export const runtime = "nodejs";
@@ -47,6 +48,7 @@ async function runCronCollection(request: Request) {
       endpoint,
       password: process.env.ADMIN_PASSWORD,
       silent: true,
+      persist: recordCrawlLog,
     });
 
     return Response.json({

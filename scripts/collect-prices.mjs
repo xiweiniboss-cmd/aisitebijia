@@ -693,6 +693,24 @@ function makeOffer(target, input) {
 }
 
 async function postCrawlLog(target, offers, status, message, options = {}, details = {}) {
+  // When running inside the Worker, the caller passes options.persist to write results directly
+  // instead of POSTing back to the site's own public URL.
+  if (typeof options.persist === "function") {
+    return options.persist({
+      sourceId: target.sourceId,
+      sourceName: target.sourceName,
+      sourceUrl: target.sourceUrl,
+      mode: "http",
+      status,
+      message,
+      offers,
+      details: {
+        collector: target.kind,
+        ...details,
+      },
+    });
+  }
+
   const endpoint =
     options.endpoint ||
     process.env.CRON_PUBLIC_BASE_URL ||

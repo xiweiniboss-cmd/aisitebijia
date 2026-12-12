@@ -201,14 +201,23 @@ export async function upsertRawOffers(
   const rows = [];
   const collectionMethod = options.collectionMethod || "browser";
 
+  // One upsert per distinct source, not per offer: keeps Supabase calls (Workers subrequests) low.
+  const sourceCache = new Map<string, Promise<Source>>();
+
   for (const offer of offers) {
-    const source = await upsertSource({
-      id: offer.sourceId,
-      name: offer.sourceName,
-      entryUrl: offer.sourceUrl,
-      collectionMethod,
-      notes: collectionMethod === "http" ? "由自动价格采集脚本维护。" : "由半自动浏览器采集助手创建。",
-    });
+    const sourceKey = [offer.sourceId, offer.sourceName, offer.sourceUrl].join("|");
+    let sourcePromise = sourceCache.get(sourceKey);
+    if (!sourcePromise) {
+      sourcePromise = upsertSource({
+        id: offer.sourceId,
+        name: offer.sourceName,
+        entryUrl: offer.sourceUrl,
+        collectionMethod,
+        notes: collectionMethod === "http" ? "由自动价格采集脚本维护。" : "由半自动浏览器采集助手创建。",
+      });
+      sourceCache.set(sourceKey, sourcePromise);
+    }
+    const source = await sourcePromise;
     const now = new Date().toISOString();
     const status = normalizeStatus(offer.status || "");
     const tags = parseTags(offer.tags || "");
