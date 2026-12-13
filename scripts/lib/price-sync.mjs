@@ -53,10 +53,13 @@ export const PRICEAI_SLUG_MAP = {
   "gemini-pro-recharge": "gemini-pro-year",
   "gemini-ultra": "gemini-ultra",
   "gemini-ultra-5x": "gemini-ultra",
+  "gemini-plus": "gemini-plus",
   "super-grok": "super-grok",
   "grok-super": "super-grok",
-  "super-grok-lite": "super-grok",
-  "super-grok-heavy": "super-grok",
+  "super-grok-lite": "grok-plus", // PriceAI "SuperGrok Lite" top offers are Gr0k Plus listings
+  "super-grok-heavy": "grok-ultra", // PriceAI heavy = SuperGrok Heavy / Ultra (原heavy)
+  "gemini-free-account": "email-account", // Gmail accounts
+
   "grok-account": "grok-account",
   "gmail-account": "email-account",
   "outlook-account": "email-account",
@@ -183,8 +186,84 @@ function classifyAmbiguous(category, title) {
   return "other-product";
 }
 
+
+// Title guards: AI价网 puts some non-GPT tools into gpt / gpt-pro categories (e.g. "【人工充值】Devin Pro",
+// "Lovable Pro", "Heygen Pro"), and a few rows of other platforms into Claude/Gemini/Grok buckets.
+// A row is moved only when its title names another product AND does not name the platform of the bucket.
+const OTHER_BRAND_RE = /devin|lovable|\bmanus|heygen|\bgamma\b|bolt\.new|\bkling|可灵|\brunway|\bfigma|grammarly|beautiful\.ai|\bpoe\b|disney\+?|adobe|shadowrocket|小火箭|apple\s?id|即梦|dreamina/i;
+const GPT_WORD_RE = /chatgpt|gpt|openai|codex|sora|\bgp\b|\bg\s?p\s?t/i;
+const CLAUDE_WORD_RE = /claude|克劳德|cluade|caude|\bcc\s?(pro|max)|anthropic/i;
+const GEMINI_WORD_RE = /gemini|google|谷歌|antigravity|反重力/i;
+const GROK_WORD_RE = /grok|gr[o0-9._ ]{0,2}k|g[o0]rk|\bgro\b|xai|马斯克|supergro/i;
+
+function familyOf(productId) {
+  const p = String(productId || "");
+  if (p.startsWith("chatgpt-")) return "gpt";
+  if (p.startsWith("claude-")) return "claude";
+  if (p.startsWith("gemini-")) return "gemini";
+  if (p.startsWith("grok-") || p === "super-grok") return "grok";
+  return null;
+}
+
+/** Returns a corrected canonical product id, or the given one when no guard applies. */
+export function guardProductId(productId, title) {
+  const fam = familyOf(productId);
+  if (!fam) return productId;
+  const t = String(title || "").toLowerCase();
+  // Gemini listings that mention Claude only as a bundled model still belong to Gemini.
+  if (fam === "claude" && /^[^a-z0-9\u4e00-\u9fff]*(?:高质量)?\s*(?:反重力)?\s*gemini/.test(t)) return /ultra/.test(t) ? "gemini-ultra" : /plus/.test(t) ? "gemini-plus" : "gemini-pro-year";
+  const own = { gpt: GPT_WORD_RE, claude: CLAUDE_WORD_RE, gemini: GEMINI_WORD_RE, grok: GROK_WORD_RE }[fam].test(t);
+  if (own) return productId;
+  if (OTHER_BRAND_RE.test(t)) return "other-tool-account" === productId ? productId : (fam === "gpt" && /disney|apple\s?id|shadowrocket|小火箭|gamma|\bpoe\b/.test(t) ? "other-product" : "other-tool-account");
+  // another AI platform named instead of the bucket's own platform
+  if (fam === "gpt" && GROK_WORD_RE.test(t) && !GEMINI_WORD_RE.test(t) && !CLAUDE_WORD_RE.test(t)) {
+    if (/plus/.test(t)) return "grok-plus";
+    if (/ultra|heavy/.test(t)) return "grok-ultra";
+    return "super-grok";
+  }
+  if (fam === "gemini" && GROK_WORD_RE.test(t)) return /ultra|heavy|50x/.test(t) ? "grok-ultra" : /plus/.test(t) ? "grok-plus" : "super-grok";
+  if (fam === "grok" && /即梦|dreamina/.test(t)) return "other-tool-account";
+  return productId;
+}
+
+
+// PriceAI files some listings under the wrong tier (its "Pro 200刀档 成品号" bucket contained "pro 10x",
+// "哈吉米 Pro 20刀" = $20 Plus, and a multi-tier "Pro 320 / Max 1380" Claude listing priced at the Pro level).
+// Title checks re-map those rows; short-lived items (独享7天, 周抛, 日抛, 7 day, 可以使用24小时) leave the tier
+// product for the family's catch-all bucket so they stay visible but never set the tier's lowest price.
+const TIER_PRODUCTS = new Set(["chatgpt-plus", "chatgpt-go", "chatgpt-team-business", "chatgpt-pro-5x", "chatgpt-pro-20x", "chatgpt-pro-500", "chatgpt-pro-unspecified",
+  "claude-pro-month", "claude-max-5x", "claude-max-20x", "gemini-plus", "gemini-pro-year", "gemini-ultra", "grok-plus", "super-grok", "grok-ultra"]);
+const SHORT_LIVED_RE = /周抛|日抛|\b[1-7]\s*day|独享\s*[1-7]\s*天|短期|[1-7]\s*天左右|可以使用\s*\d+\s*小时|\d+\s*分钟|半天/i;
+
+export function guardPriceAiTier(productId, title) {
+  if (!TIER_PRODUCTS.has(productId)) return productId;
+  const t = String(title || "").toLowerCase().replace(/\s+/g, " ");
+  const gptTier = /^chatgpt-pro-(5x|20x|500)$/.test(productId);
+  if (gptTier || productId === "chatgpt-plus") {
+    const says20x = /20\s*x|x\s*20|200\s*(刀|美|\$)|pro\s*200|\$\s*200/.test(t);
+    const says5x = /\b5\s*x|x\s*5|100\s*(刀|美|\$)|pro\s*100/.test(t);
+    const says10x = /\b10\s*x|x\s*10|pro\s*10(?!0)/.test(t);
+    const saysPlus20 = /(pro\s*)?[\$￥]?\s*20\s*(刀|美元|美金|\$)|\$\s*20\b/.test(t) && !says20x && !/200/.test(t);
+    if (saysPlus20 && /\bplus\b/.test(t) === false && productId !== "chatgpt-plus" && /pro/.test(t)) return "chatgpt-plus";
+    if (gptTier && says10x && !says20x && !says5x) return "chatgpt-pro-unspecified";
+    if (productId === "chatgpt-pro-20x" && says5x && !says20x) return "chatgpt-pro-5x";
+    if (productId === "chatgpt-pro-5x" && says20x && !says5x) return "chatgpt-pro-20x";
+  }
+  if (/^claude-max/.test(productId) && /pro\s*\d+\s*\/\s*max|\/\s*max\s*\d+\s*\//.test(t) && !/20\s*x|x\s*20/.test(t)) return "other-product";
+  if (SHORT_LIVED_RE.test(t) && !/月|30\s*天|一个月/.test(t)) {
+    if (productId.startsWith("chatgpt-")) return "chatgpt-misc";
+    return "other-product";
+  }
+  return productId;
+}
+
+export function priceaiProductIdFor(product, title) {
+  const base = priceaiProductId(product);
+  return guardPriceAiTier(guardProductId(base, title), title);
+}
+
 /** AI价网 category -> canonical product id (broad gpt / gpt-pro categories are classified by title). */
-export function aipriceProductId(category, title) {
+export function aipriceProductIdRaw(category, title) {
   if (/^gpt(-|$)/.test(category)) {
     return AIPRICE_CATEGORY_MAP[category] ||
       classifyBroad(title, category === "gpt-pro" ? "chatgpt-pro-unspecified" : "chatgpt-misc");
@@ -194,11 +273,15 @@ export function aipriceProductId(category, title) {
   return classifyAmbiguous(category, title);
 }
 
+export function aipriceProductId(category, title) {
+  return guardProductId(aipriceProductIdRaw(category, title), title);
+}
+
 const PRODUCT_PLATFORM = {
   "claude-pro-month": "Claude", "claude-max-5x": "Claude", "claude-max-20x": "Claude", "claude-account": "Claude",
   "gemini-pro-year": "Gemini", "gemini-ultra": "Gemini", "gemini-plus": "Gemini",
   "super-grok": "Grok", "grok-account": "Grok", "grok-plus": "Grok", "grok-ultra": "Grok",
-  "openai-api-cdk": "API/CDK", "email-account": "邮箱",
+  "openai-api-cdk": "API/CDK", "email-account": "邮箱", "phone-verification": "接码",
 };
 export function aipriceCategorySlug(productId) {
   if (productId.startsWith("chatgpt-")) return "ChatGPT";
@@ -344,6 +427,29 @@ async function finishRun(db, source, startedAt, status, summary, message) {
   }], { Prefer: "return=minimal" });
 }
 
+
+// ---- PriceAI primary, AI价网 fills the gaps -------------------------------------------------------------
+// A site product is "covered" by PriceAI when PriceAI currently has >= 1 visible, unexpired, valid, IN-STOCK offer
+// mapped to it. Catch-all buckets are never covered: PriceAI's Top 5 there is a mix of unrelated products, so
+// hiding AI价网 rows for the whole bucket would drop products PriceAI does not really cover.
+export const SUPERSEDED_REASON = "superseded:priceai";
+export const DUPLICATE_REASON = "duplicate:aiprice";
+export const CATCH_ALL_PRODUCTS = new Set(["other-product", "other-tool-account", "chatgpt-misc", "chatgpt-pro-unspecified"]);
+
+async function patchIds(db, ids, body) {
+  for (const part of chunk(ids, 150)) {
+    await db("PATCH", "raw_offers?id=in." + encodeURIComponent(quoteIn(part)), body, { Prefer: "return=minimal" });
+  }
+}
+
+/**
+ * Re-evaluates which products PriceAI covers and hides/unhides AI价网 rows accordingly. Never deletes.
+ * Idempotent; called at the end of both the PriceAI sync and the AI价网 sync.
+ */
+export async function reconcilePriceAiPrimary(db) {
+  return db("POST", "rpc/reconcile_priceai_primary", {});
+}
+
 /**
  * Sync PriceAI's official public Price Radar feed. Downloads the snapshot only when snapshot_id changes.
  * @param {{ supabaseUrl: string, serviceKey: string, fetchImpl?: typeof fetch, force?: boolean }} options
@@ -364,7 +470,8 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
       if (!latest.stale) {
         await db("PATCH", "raw_offers?source_id=eq." + PRICEAI_SOURCE.id + "&hidden=eq.false", { last_seen_at: nowIso, expires_at: expiresAt }, { Prefer: "return=minimal" });
       }
-      const summary = { snapshot_id: latest.snapshot_id, unchanged: true, stale: Boolean(latest.stale), added: 0, updated: 0, hidden: 0, durationMs: Date.now() - t0 };
+      const reconciled = await reconcilePriceAiPrimary(db);
+      const summary = { snapshot_id: latest.snapshot_id, reconciled, unchanged: true, stale: Boolean(latest.stale), added: 0, updated: 0, hidden: 0, durationMs: Date.now() - t0 };
       await finishRun(db, PRICEAI_SOURCE, startedAt, "success", summary, "PriceAI 快照未变化，已续期。");
       return { ...summary, subrequests: db.calls() + 1 };
     }
@@ -375,9 +482,12 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
     const skippedInvalid = {};
     for (const product of snapshot.products || []) {
       const productId = priceaiProductId(product);
-      for (const offer of product.top_offers || []) {
+      // Default Top 5 plus the Top 5 of every published preset (tag ranking), deduplicated by URL.
+      const candidates = [...(product.top_offers || []), ...(product.presets || []).flatMap((q) => q.top_offers || [])];
+      for (const offer of candidates) {
         const price = Number(offer.price);
-        const invalid = invalidReason({ url: offer.url, title: offer.title, price, productId });
+        const mappedId = priceaiProductIdFor(product, offer.title);
+        const invalid = invalidReason({ url: offer.url, title: offer.title, price, productId: mappedId });
         if (invalid) { skippedInvalid[invalid] = (skippedInvalid[invalid] || 0) + 1; continue; }
         const stockCount = Number.isFinite(Number(offer.stock_count)) && offer.stock_count !== null ? Math.round(Number(offer.stock_count)) : null;
         if (byUrl.has(offer.url)) continue;
@@ -392,8 +502,8 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
           url: offer.url,
           tags: ["PriceAI Top5", product.name].filter(Boolean),
           stockCount,
-          productId,
-          categorySlug: product.platform || "其他",
+          productId: mappedId,
+          categorySlug: mappedId === "phone-verification" ? "接码" : (product.platform || "其他"),
           capturedAt: nowIso,
           sourceUpdatedAt: verified,
           verifiedAt: verified,
@@ -401,14 +511,6 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
           confidence: 0.6,
         }));
       }
-    }
-
-    // Skip items AI价网 already lists (same product URL) so the site does not show them twice.
-    const urls = [...byUrl.keys()];
-    let skippedDuplicate = 0;
-    for (const part of chunk(urls, 60)) {
-      const dup = await db("GET", "raw_offers?source_id=eq." + AIPRICE_SOURCE.id + "&hidden=eq.false&select=url&url=in." + encodeURIComponent(quoteIn(part)));
-      for (const row of dup) if (byUrl.delete(row.url)) skippedDuplicate++;
     }
 
     const existing = await listSourceRows(db, PRICEAI_SOURCE.id, "id,hidden");
@@ -419,8 +521,10 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
     const toHide = existing.filter((r) => !r.hidden && !seen.has(r.id)).map((r) => r.id);
     await hideRows(db, toHide, nowIso);
 
+    const reconciled = await reconcilePriceAiPrimary(db);
     const summary = {
       snapshot_id: latest.snapshot_id,
+      reconciled,
       unchanged: false,
       stale: Boolean(latest.stale),
       offers: rows.length,
@@ -428,7 +532,6 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
       updated: rows.filter((r) => existingIds.has(r.id)).length,
       hidden: toHide.length,
       skippedInvalid,
-      skippedDuplicate,
       durationMs: Date.now() - t0,
     };
     await finishRun(db, PRICEAI_SOURCE, startedAt, "success", summary, "PriceAI 同步 " + rows.length + " 条。");
@@ -526,8 +629,10 @@ export async function syncAiprice({ supabaseUrl, serviceKey, fetchImpl = fetch, 
   const toHide = existing.filter((r) => !r.hidden && !seen.has(r.id)).map((r) => r.id);
   await hideRows(db, toHide, nowIso, (id) => (invalid.has(id) ? "invalid:" + invalid.get(id) : "gone"));
   // Server-side renew (a PATCH over ~70k rows hits the 8s statement timeout); only rewrites rows in the 2nd half of their TTL.
+  const reconciled = await reconcilePriceAiPrimary(db);
   const renewed = await db("POST", "rpc/renew_source_offers", { p_source_id: AIPRICE_SOURCE.id, p_now: nowIso, p_expires: expiresAt });
   const summary = {
+    reconciled,
     offers: rows.length,
     inStock: rows.length - outOfStock,
     outOfStock,
