@@ -12,7 +12,8 @@ export default defineConfig({
       runWorkerFirst: ["/*", "!/_next/static/*", "!/*/_next/static/*"],
     },
     // Was vercel.json "crons": /api/cron/collect-prices at 02:00 UTC daily
-    triggers: [triggers.scheduled({ schedule: "0 2 * * *" })],
+    // plus hourly PriceAI snapshot sync (/api/cron/sync-prices)
+    triggers: [triggers.scheduled({ schedule: "0 2 * * *" }), triggers.scheduled({ schedule: "17 * * * *" })],
     env: {
       ASSETS: bindings.assets(),
     },

@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { createClient } from "@supabase/supabase-js";
+import { isPriceDiffListing } from "./lib/price-diff.mjs";
 
 const env = readEnvFile(".env.local");
 
@@ -698,6 +699,8 @@ function makeOffer(target, input) {
 }
 
 async function postCrawlLog(target, offers, status, message, options = {}, details = {}) {
+  // 补差价 / 补拍 links are payment helpers, not products: never store them.
+  offers = offers.filter((offer) => !isPriceDiffListing(offer.sourceTitle));
   // When running inside the Worker, the caller passes options.persist to write results directly
   // instead of POSTing back to the site's own public URL.
   if (typeof options.persist === "function") {

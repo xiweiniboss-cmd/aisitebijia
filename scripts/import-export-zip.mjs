@@ -11,6 +11,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
+import { isPriceDiffListing } from "./lib/price-diff.mjs";
+import { PRICEAI_SLUG_MAP as SHARED_PRICEAI_SLUG_MAP } from "./lib/price-sync.mjs";
 
 const args = parseArgs(process.argv.slice(2));
 const dir = args.dir;
@@ -95,7 +97,7 @@ function classifyBroad(title, fallback) {
   return fallback;
 }
 
-const skipped = { invalidPrice: 0, priceFlag: 0, lureLowPrice: 0, duplicateUrl: 0, priceaiDuplicateOfAiprice: 0, priceaiUnmapped: 0 };
+const skipped = { priceDiff: 0, invalidPrice: 0, priceFlag: 0, lureLowPrice: 0, duplicateUrl: 0, priceaiDuplicateOfAiprice: 0, priceaiUnmapped: 0 };
 
 // ---------- AI价网 ----------
 const aipriceCsv = path.join(dir, "AI价网", "明细", "GPT全量报价_33607.csv");
@@ -105,6 +107,7 @@ for (const row of aipriceRows) {
   const price = Number(row.price);
   if (!Number.isFinite(price) || price < 0 || !row.url) { skipped.invalidPrice++; continue; }
   if (row.price_flag !== "正常") { skipped.priceFlag++; continue; }
+  if (isPriceDiffListing(row.title)) { skipped.priceDiff++; continue; }
   // ≤ ¥1 outside the free-account tier is a lure / placeholder price (README: 引流价).
   if (price < 1 && row.category !== "gpt-free") { skipped.lureLowPrice++; continue; }
   const productId = AIPRICE_CATEGORY_MAP[row.category] ||
@@ -147,8 +150,9 @@ const priceaiCsv = path.join(dir, "PriceAI", "明细", "priceai_chatgpt_topoffer
 for (const row of parseCsv(readFileSync(priceaiCsv, "utf8"))) {
   const price = Number(row.price);
   if (!Number.isFinite(price) || !row.url) { skipped.invalidPrice++; continue; }
+  if (isPriceDiffListing(row.title)) { skipped.priceDiff++; continue; }
   if (byUrl.has(row.url)) { skipped.priceaiDuplicateOfAiprice++; continue; }
-  const productId = PRICEAI_SLUG_MAP[row.slug];
+  const productId = SHARED_PRICEAI_SLUG_MAP[row.slug] || PRICEAI_SLUG_MAP[row.slug];
   if (!productId) { skipped.priceaiUnmapped++; continue; }
   const stock = Number(row.stock);
   const verified = row.verified_at ? new Date(row.verified_at).toISOString() : capturedAt;

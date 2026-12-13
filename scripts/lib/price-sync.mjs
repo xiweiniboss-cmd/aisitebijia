@@ -1,0 +1,422 @@
+// Hourly price sync for snapshot sources (PriceAI official feed; AI价网 optional, off by default).
+// Uses plain fetch + Supabase REST so it runs both in Node (CLI / CI) and inside the Cloudflare Worker.
+import { createHash } from "node:crypto";
+import { isPriceDiffListing } from "./price-diff.mjs";
+
+export const USER_AGENT = "aisitebijia-price-sync/1.0 (+https://aisitebijia.xiweiniboss.workers.dev)";
+export const SYNC_TTL_HOURS = 3;
+
+export const AIPRICE_SOURCE = {
+  id: "aiprice-club-snapshot",
+  name: "AI价网 aiprice.club（汇总快照）",
+  base_url: "https://aiprice.club/",
+  entry_url: "https://aiprice.club/market/category/gpt",
+  collection_method: "public_json",
+  collector_kind: "unsupported",
+  enabled: true,
+};
+export const PRICEAI_SOURCE = {
+  id: "priceai-cc-snapshot",
+  name: "PriceAI priceai.cc（汇总快照）",
+  base_url: "https://priceai.cc/",
+  entry_url: "https://priceai.cc/channels?platform=ChatGPT",
+  collection_method: "public_json",
+  collector_kind: "unsupported",
+  enabled: true,
+};
+
+// PriceAI product slug -> our canonical product id.
+export const PRICEAI_SLUG_MAP = {
+  "chatgpt-free-account": "chatgpt-free-account",
+  "chatgpt-plus": "chatgpt-plus",
+  "chatgpt-plus-recharge": "chatgpt-plus",
+  "chatgpt-go": "chatgpt-go",
+  "chatgpt-team-business": "chatgpt-team-business",
+  "chatgpt-pro-5x": "chatgpt-pro-5x",
+  "chatgpt-pro-5x-account": "chatgpt-pro-5x",
+  "chatgpt-pro-20x": "chatgpt-pro-20x",
+  "chatgpt-pro-20x-account": "chatgpt-pro-20x",
+  "chatgpt-pro-500": "chatgpt-pro-500",
+  "chatgpt-pro-500-account": "chatgpt-pro-500",
+  "chatgpt-codex-credits": "openai-api-cdk",
+  "chatgpt-codex-service": "chatgpt-misc",
+  "claude-pro-month": "claude-pro-month",
+  "claude-pro-month-account": "claude-pro-month",
+  "claude-max-5x": "claude-max-5x",
+  "claude-max-5x-account": "claude-max-5x",
+  "claude-max-20x": "claude-max-20x",
+  "claude-max-20x-account": "claude-max-20x",
+  "claude-account": "claude-account",
+  "gemini-pro-year": "gemini-pro-year",
+  "gemini-pro-recharge": "gemini-pro-year",
+  "gemini-ultra": "gemini-ultra",
+  "gemini-ultra-5x": "gemini-ultra",
+  "super-grok": "super-grok",
+  "grok-super": "super-grok",
+  "super-grok-lite": "super-grok",
+  "super-grok-heavy": "super-grok",
+  "grok-account": "grok-account",
+  "gmail-account": "email-account",
+  "outlook-account": "email-account",
+  "education-email": "email-account",
+  "email-account": "email-account",
+  "icloud-email": "email-account",
+  "virtual-card": "virtual-card",
+  "openai-phone-verification": "phone-verification",
+  "google-phone-verification": "phone-verification",
+  "claude-phone-verification": "phone-verification",
+  "cursor-phone-verification": "phone-verification",
+  "muse-phone-verification": "phone-verification",
+  "instagram-phone-verification": "phone-verification",
+  "paypal-phone-verification": "phone-verification",
+  "phone-verification": "phone-verification",
+  "identity-verification": "phone-verification",
+  "claude-kyc-verification": "phone-verification",
+  "cursor-account": "other-tool-account",
+  "kiro-account": "other-tool-account",
+  "kiro-pro-account": "other-tool-account",
+  "windsurf-account": "other-tool-account",
+  "perplexity-account": "other-tool-account",
+  "suno-account": "other-tool-account",
+  "muse-ai-account": "other-tool-account",
+  "dreamina-account": "other-tool-account",
+};
+
+export function priceaiProductId(product) {
+  return PRICEAI_SLUG_MAP[product.slug] || (product.platform === "ChatGPT" ? "chatgpt-misc" : "other-product");
+}
+
+// AI价网 category -> canonical product id (broad gpt / gpt-pro categories are classified by title).
+export const AIPRICE_CATEGORY_MAP = {
+  "gpt-free": "chatgpt-free-account",
+  "gpt-plus": "chatgpt-plus",
+  "gpt-go": "chatgpt-go",
+  "gpt-team": "chatgpt-team-business",
+  "gpt-team-5x": "chatgpt-team-business",
+  "gpt-pro-100": "chatgpt-pro-5x",
+  "gpt-pro-200": "chatgpt-pro-20x",
+  "gpt-pro-500": "chatgpt-pro-500",
+};
+
+export function classifyBroad(title, fallback) {
+  const t = String(title || "").toLowerCase().replace(/\s+/g, " ");
+  if (/team|business|团队|母号|车位|拼车/.test(t)) return "chatgpt-team-business";
+  if (/pro ?500|500 ?刀|500 ?美|pro ?max|25x|50x|x25|x50/.test(t)) return "chatgpt-pro-500";
+  if (/pro ?200|200 ?刀|200 ?美|20x|x20|20倍/.test(t)) return "chatgpt-pro-20x";
+  if (/pro ?100|100 ?刀|100 ?美|5x|x5|5倍/.test(t)) return "chatgpt-pro-5x";
+  if (/plus|puls/.test(t)) return "chatgpt-plus";
+  if (/\bgo\b/.test(t)) return "chatgpt-go";
+  if (/普号|free|白号|资格号/.test(t)) return "chatgpt-free-account";
+  if (/\bpro\b/.test(t)) return "chatgpt-pro-unspecified";
+  return fallback;
+}
+
+export function aipriceProductId(category, title) {
+  return AIPRICE_CATEGORY_MAP[category] ||
+    classifyBroad(title, category === "gpt-pro" ? "chatgpt-pro-unspecified" : "chatgpt-misc");
+}
+
+// Title-based 买法 inference (the zip used AI价网's own labels where available plus a similar inference).
+export function inferBuyType(title, category) {
+  const t = String(title || "").toLowerCase();
+  if (/车位|拼车|拼单|席位|上车|子号|邀请|自动拉|直拉/.test(t)) return "车位/拼车";
+  if (/卡密|cdk|激活码|兑换码/.test(t)) return "卡密";
+  if (/资格号|资格/.test(t)) return "资格号";
+  if (/代充|直充|充值|充自己|卡充|卡付|官充|正规充|续费|升级/.test(t)) return "代充";
+  if (category === "gpt-free" && /普号|free|白号/.test(t)) return "普号";
+  if (/成品|账号|独享|日抛|速刷|号/.test(t)) return "成品号";
+  return "其它";
+}
+
+// Same id scheme as scripts/import-export-zip.mjs (sha1 of the item URL); node:crypto works in the
+// Worker too thanks to the nodejs_compat flag.
+export function hash24(value) {
+  return createHash("sha1").update(value).digest("hex").slice(0, 24);
+}
+
+export function offerRow(o) {
+  return {
+    id: o.id,
+    source_id: o.source.id,
+    source_name: o.source.name,
+    source_store_name: o.storeName,
+    source_title: o.title || "(无标题)",
+    price: o.price,
+    currency: "CNY",
+    status: o.status,
+    source_status: o.status,
+    effective_status: o.status === "out_of_stock" ? "unavailable" : "available",
+    freshness_status: "fresh",
+    url: o.url,
+    tags: o.tags,
+    stock_count: o.stockCount,
+    hidden: false,
+    canonical_product_id: o.productId,
+    category_slug: o.categorySlug || "ChatGPT",
+    captured_at: o.capturedAt,
+    source_updated_at: o.sourceUpdatedAt,
+    last_seen_at: o.capturedAt,
+    verified_at: o.verifiedAt,
+    expires_at: o.expiresAt,
+    source_priority: 40,
+    confidence: o.confidence,
+    last_failed_at: null,
+    failure_reason: null,
+  };
+}
+
+function restClient({ supabaseUrl, serviceKey, fetchImpl = fetch }) {
+  const base = supabaseUrl.replace(/\/$/, "") + "/rest/v1/";
+  const headers = { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json" };
+  let calls = 0;
+  const request = async (method, path, body, extra = {}) => {
+    calls++;
+    const res = await fetchImpl(base + path, {
+      method,
+      headers: { ...headers, ...extra },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    if (!res.ok) throw new Error(method + " " + path.split("?")[0] + " -> " + res.status + " " + text.slice(0, 300));
+    return text ? JSON.parse(text) : null;
+  };
+  request.calls = () => calls;
+  return request;
+}
+
+const quoteIn = (values) => "(" + values.map((v) => '"' + String(v).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"').join(",") + ")";
+const chunk = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
+
+async function fetchJson(fetchImpl, url) {
+  const res = await fetchImpl(url, { headers: { "User-Agent": USER_AGENT, Accept: "application/json", "Accept-Encoding": "gzip" } });
+  if (!res.ok) throw new Error("GET " + url + " -> " + res.status);
+  return res.json();
+}
+
+async function listSourceRows(db, sourceId, select) {
+  const out = [];
+  for (let offset = 0; ; offset += 1000) {
+    const page = await db("GET", "raw_offers?source_id=eq." + sourceId + "&select=" + select + "&order=id&limit=1000&offset=" + offset);
+    out.push(...page);
+    if (page.length < 1000) break;
+  }
+  return out;
+}
+
+async function upsertRows(db, rows, batch = 500) {
+  for (const part of chunk(rows, batch)) {
+    await db("POST", "raw_offers?on_conflict=id", part, { Prefer: "resolution=merge-duplicates,return=minimal" });
+  }
+}
+
+async function hideRows(db, ids, nowIso) {
+  for (const part of chunk(ids, 150)) {
+    await db("PATCH", "raw_offers?id=in." + encodeURIComponent(quoteIn(part)), {
+      hidden: true, status: "out_of_stock", source_status: "out_of_stock", effective_status: "unavailable", updated_at: nowIso,
+    }, { Prefer: "return=minimal" });
+  }
+}
+
+async function finishRun(db, source, startedAt, status, summary, message) {
+  const finishedAt = new Date().toISOString();
+  await db("POST", "sources?on_conflict=id", [{
+    ...source,
+    health_status: status === "success" ? "healthy" : "failing",
+    last_checked_at: finishedAt,
+    ...(status === "success" ? { last_success_at: finishedAt, consecutive_failures: 0, last_error: null } : { last_error: message }),
+    notes: source.id === PRICEAI_SOURCE.id
+      ? "PriceAI 官方公开数据源 data.priceai.cc（各商品最低 Top5），每小时由 Worker 定时同步；快照未变化时不重复下载。"
+      : "AI价网汇总数据，由 scripts/sync-prices.mjs 同步（默认关闭）。",
+    updated_at: finishedAt,
+  }], { Prefer: "resolution=merge-duplicates,return=minimal" });
+  await db("POST", "crawl_runs", [{
+    id: "sync-" + source.id + "-" + startedAt,
+    source_id: source.id,
+    source_name: source.name,
+    mode: "http",
+    status,
+    started_at: startedAt,
+    finished_at: finishedAt,
+    success_count: (summary && (summary.added + summary.updated)) || 0,
+    failure_count: status === "success" ? 0 : 1,
+    message,
+    details: summary || {},
+  }], { Prefer: "return=minimal" });
+}
+
+/**
+ * Sync PriceAI's official public Price Radar feed. Downloads the snapshot only when snapshot_id changes.
+ * @param {{ supabaseUrl: string, serviceKey: string, fetchImpl?: typeof fetch, force?: boolean }} options
+ */
+export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, force = false }) {
+  const t0 = Date.now();
+  const startedAt = new Date().toISOString();
+  const db = restClient({ supabaseUrl, serviceKey, fetchImpl });
+  try {
+    const latest = await fetchJson(fetchImpl, "https://data.priceai.cc/latest.json");
+    const nowIso = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + SYNC_TTL_HOURS * 3600000).toISOString();
+    const [last] = await db("GET", "crawl_runs?source_id=eq." + PRICEAI_SOURCE.id + "&status=eq.success&select=details&order=started_at.desc&limit=1");
+    const lastId = last && last.details && last.details.snapshot_id;
+
+    if (!force && lastId === latest.snapshot_id) {
+      // Same snapshot: keep rows visible for another TTL window unless PriceAI marks its feed stale.
+      if (!latest.stale) {
+        await db("PATCH", "raw_offers?source_id=eq." + PRICEAI_SOURCE.id + "&hidden=eq.false", { last_seen_at: nowIso, expires_at: expiresAt }, { Prefer: "return=minimal" });
+      }
+      const summary = { snapshot_id: latest.snapshot_id, unchanged: true, stale: Boolean(latest.stale), added: 0, updated: 0, hidden: 0, durationMs: Date.now() - t0 };
+      await finishRun(db, PRICEAI_SOURCE, startedAt, "success", summary, "PriceAI 快照未变化，已续期。");
+      return { ...summary, subrequests: db.calls() + 1 };
+    }
+
+    const snapshot = await fetchJson(fetchImpl, latest.snapshot_url);
+    const generatedAt = snapshot.generated_at || latest.generated_at || nowIso;
+    const byUrl = new Map();
+    let skippedPriceDiff = 0;
+    for (const product of snapshot.products || []) {
+      const productId = priceaiProductId(product);
+      for (const offer of product.top_offers || []) {
+        const price = Number(offer.price);
+        if (!offer.url || !Number.isFinite(price) || price < 0) continue;
+        if (isPriceDiffListing(offer.title)) { skippedPriceDiff++; continue; }
+        if (byUrl.has(offer.url)) continue;
+        const verified = offer.verified_at || offer.last_seen_at || product.snapshot_generated_at || generatedAt;
+        byUrl.set(offer.url, offerRow({
+          id: "import-priceai-" + hash24(offer.url),
+          source: PRICEAI_SOURCE,
+          storeName: offer.source_store_name || offer.source_name || "PriceAI 渠道",
+          title: String(offer.title || "").slice(0, 500),
+          price,
+          status: offer.status === "out_of_stock" ? "out_of_stock" : "in_stock",
+          url: offer.url,
+          tags: ["PriceAI Top5", product.name].filter(Boolean),
+          stockCount: Number.isFinite(Number(offer.stock_count)) && offer.stock_count !== null ? Math.round(Number(offer.stock_count)) : null,
+          productId,
+          categorySlug: product.platform || "其他",
+          capturedAt: nowIso,
+          sourceUpdatedAt: verified,
+          verifiedAt: verified,
+          expiresAt: latest.stale ? nowIso : expiresAt,
+          confidence: 0.6,
+        }));
+      }
+    }
+
+    // Skip items AI价网 already lists (same product URL) so the site does not show them twice.
+    const urls = [...byUrl.keys()];
+    let skippedDuplicate = 0;
+    for (const part of chunk(urls, 60)) {
+      const dup = await db("GET", "raw_offers?source_id=eq." + AIPRICE_SOURCE.id + "&hidden=eq.false&select=url&url=in." + encodeURIComponent(quoteIn(part)));
+      for (const row of dup) if (byUrl.delete(row.url)) skippedDuplicate++;
+    }
+
+    const existing = await listSourceRows(db, PRICEAI_SOURCE.id, "id,hidden");
+    const existingIds = new Set(existing.map((r) => r.id));
+    const rows = [...byUrl.values()];
+    const seen = new Set(rows.map((r) => r.id));
+    await upsertRows(db, rows);
+    const toHide = existing.filter((r) => !r.hidden && !seen.has(r.id)).map((r) => r.id);
+    await hideRows(db, toHide, nowIso);
+
+    const summary = {
+      snapshot_id: latest.snapshot_id,
+      unchanged: false,
+      stale: Boolean(latest.stale),
+      offers: rows.length,
+      added: rows.filter((r) => !existingIds.has(r.id)).length,
+      updated: rows.filter((r) => existingIds.has(r.id)).length,
+      hidden: toHide.length,
+      skippedPriceDiff,
+      skippedDuplicate,
+      durationMs: Date.now() - t0,
+    };
+    await finishRun(db, PRICEAI_SOURCE, startedAt, "success", summary, "PriceAI 同步 " + rows.length + " 条。");
+    return { ...summary, subrequests: db.calls() + 2 };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    try { await finishRun(db, PRICEAI_SOURCE, startedAt, "failed", { durationMs: Date.now() - t0 }, message.slice(0, 500)); } catch {}
+    throw error;
+  }
+}
+
+/** Build AI价网 rows from the compact /api/shop-products.json payload (GPT categories only). */
+export function buildAipriceRows(data, { nowIso, expiresAt }) {
+  const shops = data.s || [];
+  const byUrl = new Map();
+  const skipped = { notGpt: 0, invalidPrice: 0, abnormalHigh: 0, lureLowPrice: 0, priceDiff: 0, duplicateUrl: 0 };
+  for (const p of data.p || []) {
+    const category = p[11] || "";
+    if (!/^gpt(-|$)/.test(category)) { skipped.notGpt++; continue; }
+    const title = String(p[2] || "");
+    const price = Number(p[3]);
+    const url = p[5];
+    if (!url || !Number.isFinite(price) || price < 0) { skipped.invalidPrice++; continue; }
+    if (price >= 50000) { skipped.abnormalHigh++; continue; }
+    if (price < 1 && category !== "gpt-free") { skipped.lureLowPrice++; continue; }
+    if (isPriceDiffListing(title)) { skipped.priceDiff++; continue; }
+    const shop = shops[p[0]] || [];
+    const inStock = Number(p[7]) === 1;
+    const prev = byUrl.get(url);
+    if (prev) {
+      skipped.duplicateUrl++;
+      if ((prev.inStock && !inStock) || (prev.inStock === inStock && prev.price <= price)) continue;
+    }
+    const stock = Number(p[6]);
+    const updated = Number(p[8]) ? new Date(Number(p[8])).toISOString() : null;
+    byUrl.set(url, { inStock, price, row: offerRow({
+      id: "import-aiprice-" + hash24(url),
+      source: AIPRICE_SOURCE,
+      storeName: shop[1] || shop[8] || "AI价网店铺",
+      title: title.slice(0, 500),
+      price,
+      status: inStock ? "in_stock" : "out_of_stock",
+      url,
+      tags: [inferBuyType(title, category), shop[8], "AI价网"].filter(Boolean),
+      stockCount: Number.isFinite(stock) ? Math.round(stock) : null,
+      productId: aipriceProductId(category, title),
+      capturedAt: nowIso,
+      sourceUpdatedAt: updated,
+      verifiedAt: nowIso,
+      expiresAt,
+      confidence: 0.55,
+    }) });
+  }
+  return { rows: [...byUrl.values()].map((v) => v.row), skipped };
+}
+
+const COMPARE_FIELDS = ["price", "status", "stock_count", "source_title", "canonical_product_id", "hidden"];
+
+/** Sync AI价网 (Node only: the feed is ~17 MB of JSON). Upserts only changed rows, then renews expiry. */
+export async function syncAiprice({ supabaseUrl, serviceKey, fetchImpl = fetch, data = null, dryRun = false } = {}) {
+  const t0 = Date.now();
+  const startedAt = new Date().toISOString();
+  const nowIso = startedAt;
+  const expiresAt = new Date(Date.now() + SYNC_TTL_HOURS * 3600000).toISOString();
+  const payload = data || await fetchJson(fetchImpl, "https://aiprice.club/api/shop-products.json");
+  const { rows, skipped } = buildAipriceRows(payload, { nowIso, expiresAt });
+  if (dryRun) return { offers: rows.length, skipped, durationMs: Date.now() - t0 };
+
+  const db = restClient({ supabaseUrl, serviceKey, fetchImpl });
+  const existing = await listSourceRows(db, AIPRICE_SOURCE.id, "id," + COMPARE_FIELDS.join(","));
+  const byId = new Map(existing.map((r) => [r.id, r]));
+  const changed = rows.filter((r) => {
+    const old = byId.get(r.id);
+    return !old || COMPARE_FIELDS.some((f) => String(old[f] ?? "") !== String(r[f] ?? ""));
+  });
+  await upsertRows(db, changed);
+  const seen = new Set(rows.map((r) => r.id));
+  const toHide = existing.filter((r) => !r.hidden && !seen.has(r.id)).map((r) => r.id);
+  await hideRows(db, toHide, nowIso);
+  await db("PATCH", "raw_offers?source_id=eq." + AIPRICE_SOURCE.id + "&hidden=eq.false", { last_seen_at: nowIso, verified_at: nowIso, expires_at: expiresAt }, { Prefer: "return=minimal" });
+  const summary = {
+    offers: rows.length,
+    added: changed.filter((r) => !byId.has(r.id)).length,
+    updated: changed.filter((r) => byId.has(r.id)).length,
+    unchanged: rows.length - changed.length,
+    hidden: toHide.length,
+    skipped,
+    durationMs: Date.now() - t0,
+  };
+  await finishRun(db, AIPRICE_SOURCE, startedAt, "success", summary, "AI价网 同步 " + rows.length + " 条。");
+  return summary;
+}

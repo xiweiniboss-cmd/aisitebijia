@@ -7,6 +7,7 @@ import {
 import { getSupabaseServerClient } from "@/lib/supabase";
 import { stableId } from "@/lib/utils";
 import { z } from "zod";
+import { isPriceDiffListing } from "../../scripts/lib/price-diff.mjs";
 
 export const offerSchema = z.object({
   sourceId: z.string().min(1).optional(),
@@ -52,7 +53,9 @@ export async function recordCrawlLog(input: unknown): Promise<{ ok: true; succes
     collectorKind: collectorKindFromDetails(payload.details),
     notes: "由采集日志自动维护。",
   });
-  const offers = payload.offers.map((offer) => ({
+  const offers = payload.offers
+    .filter((offer) => !isPriceDiffListing(offer.sourceTitle))
+    .map((offer) => ({
     ...offer,
     sourceId: offer.sourceId || payload.sourceId || source.id,
   }));
