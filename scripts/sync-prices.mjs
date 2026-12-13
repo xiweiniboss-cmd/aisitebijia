@@ -25,3 +25,4 @@ if (args.aiprice) {
   const data = typeof args.file === "string" ? JSON.parse(readFileSync(args.file, "utf8")) : null;
   console.log("aiprice", JSON.stringify(await syncAiprice({ ...cfg, data, dryRun: Boolean(args["dry-run"]) })));
 }
+console.log("maxrss_mb=" + Math.round(process.resourceUsage().maxRSS / 1024));
