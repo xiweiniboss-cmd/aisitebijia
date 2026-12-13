@@ -10,7 +10,27 @@ export const MIN_PAID_PRICE = 1; // below ¥1 outside the free tier is a lure / 
 export const MAX_PRICE = 50000;
 export const SOURCE_STALE_DAYS = 7; // the source itself has not touched the listing for a week
 
-export const INVALID_REASONS = ["no_url", "price_diff", "placeholder_price", "abnormal_high", "source_stale", "generic_link", "stale_ttl"];
+export const INVALID_REASONS = ["no_url", "price_diff", "placeholder_price", "abnormal_high", "source_stale", "generic_link", "stale_ttl", "not_product", "wrong_tier"];
+
+// Title rules for listings that are not the product of their bucket (kept narrow on purpose):
+//  - guides sold as a download ("Claude 防封避坑指南") are not an account -> not_product
+//  - YouTube Premium CDKs filed under the OpenAI API/CDK product -> not_product
+//  - short-lived 速刷号 in the Claude Max tiers ("平均存活2-3天") are not a real Max subscription -> wrong_tier
+//    ("非速刷" = explicitly NOT a 速刷号, so it is kept)
+const GUIDE_RE = /避坑指南/;
+const YOUTUBE_PREMIUM_RE = /youtube\s*premium/i;
+const CLAUDE_MAX_PRODUCTS = new Set(["claude-max-5x", "claude-max-20x"]);
+const SUASHUA_RE = /(^|[^非])速刷/;
+
+/** @returns {string|null} */
+export function titleInvalidReason(title, productId) {
+  const t = String(title || "");
+  const p = String(productId || "");
+  if (GUIDE_RE.test(t)) return "not_product";
+  if (p === "openai-api-cdk" && YOUTUBE_PREMIUM_RE.test(t)) return "not_product";
+  if (CLAUDE_MAX_PRODUCTS.has(p) && SUASHUA_RE.test(t)) return "wrong_tier";
+  return null;
+}
 
 /**
  * A link that cannot lead to one specific product: the bare shop homepage (no path, query or fragment).
@@ -55,6 +75,8 @@ export function invalidReason(offer) {
   if (!/^https?:\/\/[^\s]+\.[^\s]+/i.test(url)) return "no_url";
   if (isGenericLink(url)) return "generic_link";
   if (isPriceDiffListing(offer.title)) return "price_diff";
+  const byTitle = titleInvalidReason(offer.title, offer.productId);
+  if (byTitle) return byTitle;
   const price = Number(offer.price);
   if (offer.price === null || offer.price === undefined || !Number.isFinite(price) || price <= 0) return "placeholder_price";
   const free = offer.freeTier ?? FREE_TIER_PRODUCT_IDS.has(String(offer.productId || ""));
