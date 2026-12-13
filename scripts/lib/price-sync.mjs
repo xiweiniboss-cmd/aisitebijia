@@ -10,7 +10,7 @@ export const AIPRICE_SOURCE = {
   id: "aiprice-club-snapshot",
   name: "AI价网 aiprice.club（汇总快照）",
   base_url: "https://aiprice.club/",
-  entry_url: "https://aiprice.club/market/category/gpt",
+  entry_url: "https://aiprice.club/market",
   collection_method: "public_json",
   collector_kind: "unsupported",
   enabled: true,
@@ -111,9 +111,96 @@ export function classifyBroad(title, fallback) {
   return fallback;
 }
 
+// Extra products created for AI价网 categories that have no PriceAI-era product yet (upserted by syncAiprice).
+export const AIPRICE_EXTRA_PRODUCTS = [
+  { id: "gemini-plus", display_name: "Gemini Plus", platform: "Gemini", product_type: "订阅/会员", spec: "Plus", summary: "Google AI Plus / Gemini Plus 月卡、6 个月激活链接、充值或 CDK（比 Gemini Pro 低一档）。", aliases: ["gemini plus", "google ai plus", "gemini 6个月"] },
+  { id: "grok-plus", display_name: "Grok Plus", platform: "Grok", product_type: "订阅/会员", spec: "Plus", summary: "Grok Plus 月卡、成品号、直充或卡密（比 Super Grok 低一档）。", aliases: ["grok plus", "gro plus", "gr0k plus"] },
+  { id: "grok-ultra", display_name: "Grok Ultra / Heavy", platform: "Grok", product_type: "订阅/会员", spec: "Ultra / Heavy", summary: "Grok Ultra（200 刀档）、SuperGrok Heavy 成品号、月卡或直充（高于 Super Grok 的顶档）。", aliases: ["grok ultra", "grok heavy", "supergrok heavy", "50x"] },
+];
+
+// AI价网 non-GPT categories -> existing canonical product ids (same buckets PriceAI slugs use).
+const AIPRICE_FIXED_MAP = {
+  "claude-pro": "claude-pro-month",
+  "claude-max-5x": "claude-max-5x",
+  "claude-max-20x": "claude-max-20x",
+  "claude-free": "claude-account",
+  "gemini-pro": "gemini-pro-year",
+  "gemini-ultra-5x": "gemini-ultra",
+  "gemini-ultra-20x": "gemini-ultra",
+  "gemini-plus": "gemini-plus",
+  "grok-super": "super-grok",
+  "grok-plus": "grok-plus",
+  "grok-ultra": "grok-ultra",
+  "supergrok-heavy": "grok-ultra",
+  "grok-free": "grok-account",
+  "phone-verification": "phone-verification",
+  "kyc": "phone-verification",
+  "gmail": "email-account",
+  "outlook": "email-account",
+  "icloud": "email-account",
+  "vcc": "virtual-card",
+  "api-gateway": "openai-api-cdk",
+};
+// AI tools / SaaS accounts -> other-tool-account (PriceAI maps cursor/kiro/windsurf/suno/... there too).
+const AIPRICE_TOOL_CATEGORIES = new Set(["cursor", "kiro", "windsurf", "suno", "perplexity", "kimi", "deepseek", "copilot", "notion", "canva", "midjourney", "runway", "kling", "seedance", "minimax", "sora", "muse"]);
+
+// Human labels for categories that end up in a shared bucket (kept as a tag so they stay searchable).
+const AIPRICE_CATEGORY_LABELS = {
+  "claude-max": "Claude Max", "claude-team": "Claude Team", "claude": "Claude 服务", "gemini": "Gemini",
+  "gemini-plus": "Gemini Plus", "grok": "Grok", "grok-premium": "Grok Premium", "grok-plus": "Grok Plus", "grok-ultra": "Grok Ultra",
+  "supergrok-heavy": "SuperGrok Heavy", "x": "X/推特", "x-premium": "X Premium", "x-premium-plus": "X Premium+",
+  tiktok: "TikTok", "apple-id": "Apple ID", youtube: "YouTube", telegram: "Telegram", netflix: "Netflix", spotify: "Spotify", paypal: "PayPal",
+  cursor: "Cursor", kiro: "Kiro", windsurf: "Windsurf", suno: "Suno", perplexity: "Perplexity", kimi: "Kimi", deepseek: "DeepSeek",
+  copilot: "Copilot", notion: "Notion", canva: "Canva", midjourney: "Midjourney", runway: "Runway", kling: "Kling",
+  seedance: "即梦/Seedance", minimax: "MiniMax", sora: "Sora", muse: "Muse", kyc: "KYC 认证", "api-gateway": "API 中转",
+  vcc: "虚拟卡", gmail: "Gmail", outlook: "Outlook", icloud: "iCloud",
+};
+
+// Ambiguous categories are classified by title; anything unclear goes to the "其他商品" bucket
+// instead of polluting a tiered product's lowest price.
+function classifyAmbiguous(category, title) {
+  const t = String(title || "").toLowerCase().replace(/\s+/g, " ");
+  if (category === "claude-max") {
+    if (/20x|x20|20倍|200 ?(刀|美|\$)/.test(t)) return "claude-max-20x";
+    if (/5x|x5|5倍|100 ?(刀|美|\$)/.test(t)) return "claude-max-5x";
+    return "other-product";
+  }
+  if (category === "claude") return /普号|普通账号|claude ?free/.test(t) ? "claude-account" : "other-product";
+  if (category === "gemini") {
+    if (/ultra/.test(t)) return "gemini-ultra";
+    if (/plus/.test(t)) return "gemini-plus";
+    if (/\bpro\b|pro ?会员|pro ?月|pro ?年/.test(t)) return "gemini-pro-year";
+    return "other-product";
+  }
+  if (category === "grok-premium") {
+    if (/ultra|heavy|50x/.test(t)) return "grok-ultra";
+    if (/plus/.test(t) && !/super/.test(t)) return "grok-plus";
+    return "super-grok"; // Premium listings are overwhelmingly Super/Premium monthly plans (a judgement call)
+  }
+  if (category === "grok") return /普号|体验|成品|账号/.test(t) ? "grok-account" : "other-product";
+  return "other-product";
+}
+
+/** AI价网 category -> canonical product id (broad gpt / gpt-pro categories are classified by title). */
 export function aipriceProductId(category, title) {
-  return AIPRICE_CATEGORY_MAP[category] ||
-    classifyBroad(title, category === "gpt-pro" ? "chatgpt-pro-unspecified" : "chatgpt-misc");
+  if (/^gpt(-|$)/.test(category)) {
+    return AIPRICE_CATEGORY_MAP[category] ||
+      classifyBroad(title, category === "gpt-pro" ? "chatgpt-pro-unspecified" : "chatgpt-misc");
+  }
+  if (AIPRICE_FIXED_MAP[category]) return AIPRICE_FIXED_MAP[category];
+  if (AIPRICE_TOOL_CATEGORIES.has(category)) return "other-tool-account";
+  return classifyAmbiguous(category, title);
+}
+
+const PRODUCT_PLATFORM = {
+  "claude-pro-month": "Claude", "claude-max-5x": "Claude", "claude-max-20x": "Claude", "claude-account": "Claude",
+  "gemini-pro-year": "Gemini", "gemini-ultra": "Gemini", "gemini-plus": "Gemini",
+  "super-grok": "Grok", "grok-account": "Grok", "grok-plus": "Grok", "grok-ultra": "Grok",
+  "openai-api-cdk": "API/CDK", "email-account": "邮箱",
+};
+export function aipriceCategorySlug(productId) {
+  if (productId.startsWith("chatgpt-")) return "ChatGPT";
+  return PRODUCT_PLATFORM[productId] || "其他";
 }
 
 // Title-based 买法 inference (the zip used AI价网's own labels where available plus a similar inference).
@@ -226,7 +313,7 @@ async function finishRun(db, source, startedAt, status, summary, message) {
     ...(status === "success" ? { last_success_at: finishedAt, consecutive_failures: 0, last_error: null } : { last_error: message }),
     notes: source.id === PRICEAI_SOURCE.id
       ? "PriceAI 官方公开数据源 data.priceai.cc（各商品最低 Top5），每小时由 Worker 定时同步；快照未变化时不重复下载。"
-      : "AI价网汇总数据，由 scripts/sync-prices.mjs 同步（默认关闭）。",
+      : "AI价网汇总数据（全部分类），由箱子上的 scripts/sync-prices.mjs --aiprice 每小时同步。",
     updated_at: finishedAt,
   }], { Prefer: "resolution=merge-duplicates,return=minimal" });
   await db("POST", "crawl_runs", [{
@@ -339,21 +426,22 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
   }
 }
 
-/** Build AI价网 rows from the compact /api/shop-products.json payload (GPT categories only). */
+/** Build AI价网 rows from the compact /api/shop-products.json payload (all categories). */
 export function buildAipriceRows(data, { nowIso, expiresAt }) {
   const shops = data.s || [];
   const byUrl = new Map();
-  const skipped = { notGpt: 0, invalidPrice: 0, abnormalHigh: 0, lureLowPrice: 0, priceDiff: 0, duplicateUrl: 0 };
+  const skipped = { noCategory: 0, invalidPrice: 0, abnormalHigh: 0, lureLowPrice: 0, priceDiff: 0, duplicateUrl: 0 };
   for (const p of data.p || []) {
     const category = p[11] || "";
-    if (!/^gpt(-|$)/.test(category)) { skipped.notGpt++; continue; }
+    if (!category) { skipped.noCategory++; continue; }
     const title = String(p[2] || "");
     const price = Number(p[3]);
     const url = p[5];
     if (!url || !Number.isFinite(price) || price < 0) { skipped.invalidPrice++; continue; }
     if (price >= 50000) { skipped.abnormalHigh++; continue; }
-    if (price < 1 && category !== "gpt-free") { skipped.lureLowPrice++; continue; }
+    if (price < 1 && !/-free$/.test(category)) { skipped.lureLowPrice++; continue; }
     if (isPriceDiffListing(title)) { skipped.priceDiff++; continue; }
+    const productId = aipriceProductId(category, title);
     const shop = shops[p[0]] || [];
     const inStock = Number(p[7]) === 1;
     const prev = byUrl.get(url);
@@ -371,9 +459,10 @@ export function buildAipriceRows(data, { nowIso, expiresAt }) {
       price,
       status: inStock ? "in_stock" : "out_of_stock",
       url,
-      tags: [inferBuyType(title, category), shop[8], "AI价网"].filter(Boolean),
+      tags: [inferBuyType(title, category), AIPRICE_CATEGORY_LABELS[category], shop[8], "AI价网"].filter(Boolean),
       stockCount: Number.isFinite(stock) ? Math.round(stock) : null,
-      productId: aipriceProductId(category, title),
+      productId,
+      categorySlug: aipriceCategorySlug(productId),
       capturedAt: nowIso,
       sourceUpdatedAt: updated,
       verifiedAt: nowIso,
@@ -397,6 +486,8 @@ export async function syncAiprice({ supabaseUrl, serviceKey, fetchImpl = fetch, 
   if (dryRun) return { offers: rows.length, skipped, durationMs: Date.now() - t0 };
 
   const db = restClient({ supabaseUrl, serviceKey, fetchImpl });
+  // New products are inserted only if missing (never overwrites edits made in the DB).
+  await db("POST", "canonical_products?on_conflict=id", AIPRICE_EXTRA_PRODUCTS.map((p) => ({ ...p, slug: p.id, is_active: true })), { Prefer: "resolution=ignore-duplicates,return=minimal" });
   const existing = await listSourceRows(db, AIPRICE_SOURCE.id, "id," + COMPARE_FIELDS.join(","));
   const byId = new Map(existing.map((r) => [r.id, r]));
   const changed = rows.filter((r) => {
