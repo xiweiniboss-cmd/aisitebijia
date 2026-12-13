@@ -17,5 +17,7 @@ export default defineConfig({
     env: {
       ASSETS: bindings.assets(),
     },
+    // Keep the site on its single workers.dev URL (cf deploy otherwise enables per-version Preview URLs).
+    previewUrls: false,
   }),
 });
