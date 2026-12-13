@@ -1,10 +1,12 @@
 // Hourly price sync for snapshot sources (PriceAI official feed; AI价网 optional, off by default).
 // Uses plain fetch + Supabase REST so it runs both in Node (CLI / CI) and inside the Cloudflare Worker.
 import { createHash } from "node:crypto";
-import { isPriceDiffListing } from "./price-diff.mjs";
+import { invalidReason, isOutOfStock, sharedUrlSet } from "./offer-rules.mjs";
 
 export const USER_AGENT = "aisitebijia-price-sync/1.0 (+https://aisitebijia.xiweiniboss.workers.dev)";
-export const SYNC_TTL_HOURS = 3;
+// Rows expire this long after the last successful sync. 6h tolerates a missed hourly run (the box loop sleeps sometimes);
+// anything older is "stale" and is neither listed nor counted.
+export const SYNC_TTL_HOURS = 6;
 
 export const AIPRICE_SOURCE = {
   id: "aiprice-club-snapshot",
@@ -238,6 +240,7 @@ export function offerRow(o) {
     tags: o.tags,
     stock_count: o.stockCount,
     hidden: false,
+    hidden_reason: null,
     canonical_product_id: o.productId,
     category_slug: o.categorySlug || "ChatGPT",
     captured_at: o.capturedAt,
@@ -296,11 +299,21 @@ async function upsertRows(db, rows, batch = 500) {
   }
 }
 
-async function hideRows(db, ids, nowIso) {
-  for (const part of chunk(ids, 150)) {
-    await db("PATCH", "raw_offers?id=in." + encodeURIComponent(quoteIn(part)), {
-      hidden: true, status: "out_of_stock", source_status: "out_of_stock", effective_status: "unavailable", updated_at: nowIso,
-    }, { Prefer: "return=minimal" });
+// Rows that left the feed (or became invalid) are hidden, never deleted. hidden_reason keeps the "why" so the
+// change is reversible: invalid:<rule> = failed offer-rules.mjs, gone = no longer in the source feed.
+async function hideRows(db, ids, nowIso, reasonOf = () => "gone") {
+  const byReason = new Map();
+  for (const id of ids) {
+    const reason = reasonOf(id);
+    if (!byReason.has(reason)) byReason.set(reason, []);
+    byReason.get(reason).push(id);
+  }
+  for (const [reason, list] of byReason) {
+    for (const part of chunk(list, 150)) {
+      await db("PATCH", "raw_offers?id=in." + encodeURIComponent(quoteIn(part)), {
+        hidden: true, hidden_reason: reason, status: "out_of_stock", source_status: "out_of_stock", effective_status: "unavailable", updated_at: nowIso,
+      }, { Prefer: "return=minimal" });
+    }
   }
 }
 
@@ -359,13 +372,14 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
     const snapshot = await fetchJson(fetchImpl, latest.snapshot_url);
     const generatedAt = snapshot.generated_at || latest.generated_at || nowIso;
     const byUrl = new Map();
-    let skippedPriceDiff = 0;
+    const skippedInvalid = {};
     for (const product of snapshot.products || []) {
       const productId = priceaiProductId(product);
       for (const offer of product.top_offers || []) {
         const price = Number(offer.price);
-        if (!offer.url || !Number.isFinite(price) || price < 0) continue;
-        if (isPriceDiffListing(offer.title)) { skippedPriceDiff++; continue; }
+        const invalid = invalidReason({ url: offer.url, title: offer.title, price, productId });
+        if (invalid) { skippedInvalid[invalid] = (skippedInvalid[invalid] || 0) + 1; continue; }
+        const stockCount = Number.isFinite(Number(offer.stock_count)) && offer.stock_count !== null ? Math.round(Number(offer.stock_count)) : null;
         if (byUrl.has(offer.url)) continue;
         const verified = offer.verified_at || offer.last_seen_at || product.snapshot_generated_at || generatedAt;
         byUrl.set(offer.url, offerRow({
@@ -374,10 +388,10 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
           storeName: offer.source_store_name || offer.source_name || "PriceAI 渠道",
           title: String(offer.title || "").slice(0, 500),
           price,
-          status: offer.status === "out_of_stock" ? "out_of_stock" : "in_stock",
+          status: isOutOfStock(offer.status !== "out_of_stock", stockCount) ? "out_of_stock" : "in_stock",
           url: offer.url,
           tags: ["PriceAI Top5", product.name].filter(Boolean),
-          stockCount: Number.isFinite(Number(offer.stock_count)) && offer.stock_count !== null ? Math.round(Number(offer.stock_count)) : null,
+          stockCount,
           productId,
           categorySlug: product.platform || "其他",
           capturedAt: nowIso,
@@ -413,7 +427,7 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
       added: rows.filter((r) => !existingIds.has(r.id)).length,
       updated: rows.filter((r) => existingIds.has(r.id)).length,
       hidden: toHide.length,
-      skippedPriceDiff,
+      skippedInvalid,
       skippedDuplicate,
       durationMs: Date.now() - t0,
     };
@@ -426,31 +440,42 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
   }
 }
 
-/** Build AI价网 rows from the compact /api/shop-products.json payload (all categories). */
+/**
+ * Build AI价网 rows from the compact /api/shop-products.json payload (all categories).
+ * Invalid offers (see offer-rules.mjs) are dropped and reported in "invalid" (id -> reason) so the sync can hide
+ * rows that used to be listed; out-of-stock offers are kept (status out_of_stock) for the 缺货 section.
+ */
 export function buildAipriceRows(data, { nowIso, expiresAt }) {
   const shops = data.s || [];
   const byUrl = new Map();
-  const skipped = { noCategory: 0, invalidPrice: 0, abnormalHigh: 0, lureLowPrice: 0, priceDiff: 0, duplicateUrl: 0 };
+  const skipped = { noCategory: 0, duplicateUrl: 0 };
+  const invalid = new Map();
+  let outOfStock = 0;
+  const shared = sharedUrlSet((data.p || []).map((p) => ({ url: p[5], key: p[10], title: p[2] })));
   for (const p of data.p || []) {
     const category = p[11] || "";
     if (!category) { skipped.noCategory++; continue; }
     const title = String(p[2] || "");
     const price = Number(p[3]);
     const url = p[5];
-    if (!url || !Number.isFinite(price) || price < 0) { skipped.invalidPrice++; continue; }
-    if (price >= 50000) { skipped.abnormalHigh++; continue; }
-    if (price < 1 && !/-free$/.test(category)) { skipped.lureLowPrice++; continue; }
-    if (isPriceDiffListing(title)) { skipped.priceDiff++; continue; }
     const productId = aipriceProductId(category, title);
+    const updated = Number(p[8]) ? new Date(Number(p[8])).toISOString() : null;
+    const reason = (url && shared.has(url) ? "generic_link" : null)
+      || invalidReason({ url, title, price: p[3] === null ? null : price, productId, sourceUpdatedAt: updated });
+    if (reason) {
+      skipped[reason] = (skipped[reason] || 0) + 1;
+      if (reason !== "no_url") invalid.set("import-aiprice-" + hash24(url), reason);
+      continue;
+    }
     const shop = shops[p[0]] || [];
-    const inStock = Number(p[7]) === 1;
+    const stockRaw = p[6];
+    const stock = stockRaw === null || stockRaw === undefined ? null : Number(stockRaw);
+    const inStock = !isOutOfStock(Number(p[7]) === 1, Number.isFinite(stock) ? stock : null);
     const prev = byUrl.get(url);
     if (prev) {
       skipped.duplicateUrl++;
       if ((prev.inStock && !inStock) || (prev.inStock === inStock && prev.price <= price)) continue;
     }
-    const stock = Number(p[6]);
-    const updated = Number(p[8]) ? new Date(Number(p[8])).toISOString() : null;
     byUrl.set(url, { inStock, price, row: offerRow({
       id: "import-aiprice-" + hash24(url),
       source: AIPRICE_SOURCE,
@@ -470,10 +495,12 @@ export function buildAipriceRows(data, { nowIso, expiresAt }) {
       confidence: 0.55,
     }) });
   }
-  return { rows: [...byUrl.values()].map((v) => v.row), skipped };
+  const rows = [...byUrl.values()].map((v) => v.row);
+  for (const row of rows) if (row.status === "out_of_stock") outOfStock++;
+  return { rows, skipped, invalid, outOfStock };
 }
 
-const COMPARE_FIELDS = ["price", "status", "stock_count", "source_title", "canonical_product_id", "hidden"];
+const COMPARE_FIELDS = ["price", "status", "stock_count", "source_title", "canonical_product_id", "hidden", "category_slug"];
 
 /** Sync AI价网 (Node only: the feed is ~17 MB of JSON). Upserts only changed rows, then renews expiry. */
 export async function syncAiprice({ supabaseUrl, serviceKey, fetchImpl = fetch, data = null, dryRun = false } = {}) {
@@ -482,8 +509,8 @@ export async function syncAiprice({ supabaseUrl, serviceKey, fetchImpl = fetch, 
   const nowIso = startedAt;
   const expiresAt = new Date(Date.now() + SYNC_TTL_HOURS * 3600000).toISOString();
   const payload = data || await fetchJson(fetchImpl, "https://aiprice.club/api/shop-products.json");
-  const { rows, skipped } = buildAipriceRows(payload, { nowIso, expiresAt });
-  if (dryRun) return { offers: rows.length, skipped, durationMs: Date.now() - t0 };
+  const { rows, skipped, invalid, outOfStock } = buildAipriceRows(payload, { nowIso, expiresAt });
+  if (dryRun) return { offers: rows.length, inStock: rows.length - outOfStock, outOfStock, skipped, durationMs: Date.now() - t0 };
 
   const db = restClient({ supabaseUrl, serviceKey, fetchImpl });
   // New products are inserted only if missing (never overwrites edits made in the DB).
@@ -497,10 +524,14 @@ export async function syncAiprice({ supabaseUrl, serviceKey, fetchImpl = fetch, 
   await upsertRows(db, changed);
   const seen = new Set(rows.map((r) => r.id));
   const toHide = existing.filter((r) => !r.hidden && !seen.has(r.id)).map((r) => r.id);
-  await hideRows(db, toHide, nowIso);
-  await db("PATCH", "raw_offers?source_id=eq." + AIPRICE_SOURCE.id + "&hidden=eq.false", { last_seen_at: nowIso, verified_at: nowIso, expires_at: expiresAt }, { Prefer: "return=minimal" });
+  await hideRows(db, toHide, nowIso, (id) => (invalid.has(id) ? "invalid:" + invalid.get(id) : "gone"));
+  // Server-side renew (a PATCH over ~70k rows hits the 8s statement timeout); only rewrites rows in the 2nd half of their TTL.
+  const renewed = await db("POST", "rpc/renew_source_offers", { p_source_id: AIPRICE_SOURCE.id, p_now: nowIso, p_expires: expiresAt });
   const summary = {
     offers: rows.length,
+    inStock: rows.length - outOfStock,
+    outOfStock,
+    renewed,
     added: changed.filter((r) => !byId.has(r.id)).length,
     updated: changed.filter((r) => byId.has(r.id)).length,
     unchanged: rows.length - changed.length,

@@ -1,0 +1,74 @@
+// One place that decides which offers are INVALID (never listed) and which are merely OUT OF STOCK
+// (listed only in the collapsed 缺货 section). Used by every write path: AI价网 box sync, PriceAI Worker sync,
+// the daily collector (crawl-log), the zip importer and scripts/cleanup-invalid-offers.mjs.
+import { isPriceDiffListing } from "./price-diff.mjs";
+
+// Account tiers where sub-¥1 prices are normal (普号 / free accounts sold in bulk).
+export const FREE_TIER_PRODUCT_IDS = new Set(["chatgpt-free-account", "claude-account", "grok-account"]);
+export const MIN_FREE_PRICE = 0.05; // ¥0.01-¥0.04 are placeholders even for free accounts
+export const MIN_PAID_PRICE = 1; // below ¥1 outside the free tier is a lure / placeholder price (引流价)
+export const MAX_PRICE = 50000;
+export const SOURCE_STALE_DAYS = 7; // the source itself has not touched the listing for a week
+
+export const INVALID_REASONS = ["no_url", "price_diff", "placeholder_price", "abnormal_high", "source_stale", "generic_link", "stale_ttl"];
+
+/**
+ * A link that cannot lead to one specific product: the bare shop homepage (no path, query or fragment).
+ * Shared links (one URL used by several different products) are detected by the sync, see sharedUrlSet().
+ */
+export function isGenericLink(url) {
+  try {
+    const u = new URL(url);
+    return (u.pathname === "/" || u.pathname === "") && !u.search && !u.hash;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * URLs used by more than one distinct product (different item key AND different title) in the same feed: the page
+ * cannot be "the" product for any of them (e.g. one catalogue page listing Go/Plus/Pro tiers).
+ * @param {Iterable<{url?: string|null, key?: string|null, title?: string|null}>} items
+ * @returns {Set<string>}
+ */
+export function sharedUrlSet(items) {
+  const seen = new Map();
+  for (const it of items) {
+    const url = String(it.url || "");
+    if (!url) continue;
+    const e = seen.get(url) || { keys: new Set(), titles: new Set() };
+    e.keys.add(String(it.key ?? it.title ?? ""));
+    e.titles.add(String(it.title || "").trim().toLowerCase());
+    seen.set(url, e);
+  }
+  const out = new Set();
+  for (const [url, e] of seen) if (e.keys.size > 1 && e.titles.size > 1) out.add(url);
+  return out;
+}
+
+/**
+ * @param {{ url?: string|null, title?: string|null, price?: number|null, productId?: string|null, freeTier?: boolean, sourceUpdatedAt?: string|number|Date|null }} offer
+ * @returns {string|null} reason code, or null when the offer is valid (it may still be out of stock)
+ */
+export function invalidReason(offer) {
+  const url = String(offer.url || "").trim();
+  if (!/^https?:\/\/[^\s]+\.[^\s]+/i.test(url)) return "no_url";
+  if (isGenericLink(url)) return "generic_link";
+  if (isPriceDiffListing(offer.title)) return "price_diff";
+  const price = Number(offer.price);
+  if (offer.price === null || offer.price === undefined || !Number.isFinite(price) || price <= 0) return "placeholder_price";
+  const free = offer.freeTier ?? FREE_TIER_PRODUCT_IDS.has(String(offer.productId || ""));
+  if (price < (free ? MIN_FREE_PRICE : MIN_PAID_PRICE)) return "placeholder_price";
+  if (price >= MAX_PRICE) return "abnormal_high";
+  if (offer.sourceUpdatedAt) {
+    const t = new Date(offer.sourceUpdatedAt).getTime();
+    if (Number.isFinite(t) && Date.now() - t > SOURCE_STALE_DAYS * 86400000) return "source_stale";
+  }
+  return null;
+}
+
+/** Source says out of stock: flag false, or an explicit stock count of 0 (null = unknown, treated as in stock). */
+export function isOutOfStock(inStockFlag, stockCount) {
+  if (!inStockFlag) return true;
+  return stockCount === 0 || stockCount === "0";
+}

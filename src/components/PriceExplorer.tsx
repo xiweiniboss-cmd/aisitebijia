@@ -246,7 +246,7 @@ export function PriceExplorer({
           <div className="flex items-center gap-3">
             <div className="hidden items-center gap-3 lg:flex">
               <Metric label="标准商品" value={data.products.length.toString()} icon={<PackageCheck size={15} />} />
-              <Metric label="报价" value={data.offerTotal.toString()} icon={<Database size={15} />} />
+              <Metric label="有货报价" value={data.offerTotal.toString()} icon={<Database size={15} />} />
               <Metric label="有货" value={totalAvailable.toString()} icon={<CheckCircle2 size={15} />} />
               <Metric label="缺货" value={totalOutOfStock.toString()} icon={<Store size={15} />} />
             </div>
@@ -290,7 +290,7 @@ export function PriceExplorer({
               <span className="h-1 w-1 rounded-full bg-[#adb3b4]" />
               <span>{resultCount} {showingOffers ? "条报价" : "个商品"}</span>
               <span className="h-1 w-1 rounded-full bg-[#adb3b4]" />
-              <span>主价格优先取有货最低价，缺货会明显标注</span>
+              <span>最低价只统计有货报价，缺货渠道收在商品页「缺货」折叠区</span>
             </div>
             <button
               type="button"
@@ -425,7 +425,7 @@ export function PriceExplorer({
               options={[
                 ["all", "全部库存"],
                 ["available", "有货"],
-                ["out_of_stock", "缺货"],
+                ["out_of_stock", "含缺货渠道"],
               ]}
             />
             <PriceInput label="最低价" value={minPrice} onChange={setMinPrice} />

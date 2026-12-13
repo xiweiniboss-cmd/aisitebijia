@@ -4,10 +4,11 @@ import {
   upsertRawOffers,
   upsertSource,
 } from "@/lib/admin";
+import { classifyOffer } from "@/lib/catalog";
 import { getSupabaseServerClient } from "@/lib/supabase";
 import { stableId } from "@/lib/utils";
 import { z } from "zod";
-import { isPriceDiffListing } from "../../scripts/lib/price-diff.mjs";
+import { invalidReason } from "../../scripts/lib/offer-rules.mjs";
 
 export const offerSchema = z.object({
   sourceId: z.string().min(1).optional(),
@@ -54,10 +55,18 @@ export async function recordCrawlLog(input: unknown): Promise<{ ok: true; succes
     notes: "由采集日志自动维护。",
   });
   const offers = payload.offers
-    .filter((offer) => !isPriceDiffListing(offer.sourceTitle))
+    // Invalid offers (no URL, 补差价, placeholder/bait price, ...) are never stored; out-of-stock ones are, for the 缺货 section.
+    .filter((offer) => !invalidReason({
+      url: offer.url,
+      title: offer.sourceTitle,
+      price: offer.price ?? null,
+      productId: classifyOffer(offer.sourceTitle, { tags: offer.tags }).id,
+    }))
     .map((offer) => ({
     ...offer,
     sourceId: offer.sourceId || payload.sourceId || source.id,
+    // An explicit stock count of 0 means out of stock even if the shop page still says in stock.
+    status: offer.stockCount === 0 ? ("out_of_stock" as const) : offer.status,
   }));
   const successCount = await upsertRawOffers(offers, { collectionMethod: payload.mode });
   const finishedAt = new Date().toISOString();

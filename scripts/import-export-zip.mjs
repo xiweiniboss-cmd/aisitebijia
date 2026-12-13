@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
-import { isPriceDiffListing } from "./lib/price-diff.mjs";
+import { invalidReason } from "./lib/offer-rules.mjs";
 import { PRICEAI_SLUG_MAP as SHARED_PRICEAI_SLUG_MAP } from "./lib/price-sync.mjs";
 
 const args = parseArgs(process.argv.slice(2));
@@ -107,9 +107,9 @@ for (const row of aipriceRows) {
   const price = Number(row.price);
   if (!Number.isFinite(price) || price < 0 || !row.url) { skipped.invalidPrice++; continue; }
   if (row.price_flag !== "正常") { skipped.priceFlag++; continue; }
-  if (isPriceDiffListing(row.title)) { skipped.priceDiff++; continue; }
-  // ≤ ¥1 outside the free-account tier is a lure / placeholder price (README: 引流价).
-  if (price < 1 && row.category !== "gpt-free") { skipped.lureLowPrice++; continue; }
+  // Shared invalid-offer rules (no URL, 补差价, placeholder/bait price, ...); gpt-free is the free-account tier.
+  const invalid = invalidReason({ url: row.url, title: row.title, price, freeTier: row.category === "gpt-free" });
+  if (invalid) { skipped[invalid === "price_diff" ? "priceDiff" : "lureLowPrice"]++; continue; }
   const productId = AIPRICE_CATEGORY_MAP[row.category] ||
     classifyBroad(row.title || "", row.category === "gpt-pro" ? "chatgpt-pro-unspecified" : "chatgpt-misc");
   const inStock = row.in_stock === "1";
@@ -150,7 +150,7 @@ const priceaiCsv = path.join(dir, "PriceAI", "明细", "priceai_chatgpt_topoffer
 for (const row of parseCsv(readFileSync(priceaiCsv, "utf8"))) {
   const price = Number(row.price);
   if (!Number.isFinite(price) || !row.url) { skipped.invalidPrice++; continue; }
-  if (isPriceDiffListing(row.title)) { skipped.priceDiff++; continue; }
+  if (invalidReason({ url: row.url, title: row.title, price, productId: SHARED_PRICEAI_SLUG_MAP[row.slug] || PRICEAI_SLUG_MAP[row.slug] })) { skipped.priceDiff++; continue; }
   if (byUrl.has(row.url)) { skipped.priceaiDuplicateOfAiprice++; continue; }
   const productId = SHARED_PRICEAI_SLUG_MAP[row.slug] || PRICEAI_SLUG_MAP[row.slug];
   if (!productId) { skipped.priceaiUnmapped++; continue; }

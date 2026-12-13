@@ -69,7 +69,7 @@ export default async function ProductDetail({ params }: DetailProps) {
           <Metric icon={Store} label="渠道" value={product.offerCount} />
         </dl>
 
-        <ProductOffersPanel key={product.id} productId={product.id} initialCount={product.offerCount} />
+        <ProductOffersPanel key={product.id} productId={product.id} initialCount={product.offerCount} outOfStockCount={product.outOfStockCount} />
 
         <p className="detail-note">
           免责声明：本站仅聚合公开采集或审核通过的报价信息，不参与交易，实际价格、库存、质保和售后规则以原平台为准。

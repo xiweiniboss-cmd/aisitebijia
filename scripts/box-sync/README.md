@@ -7,7 +7,8 @@ PriceAI is synced separately by the Cloudflare Worker cron at :17.
   The box has no cron/systemd (PID 1 is tini), so this is the scheduler.
 - Secrets: read from /workspace/aisitebijia-secrets/env.txt, never printed.
 - Logs: logs/sync.log (trimmed to ~3000 lines), logs/loop.out. Next run time: next-run.txt.
-- Row expiry: every run sets expires_at = now + 3h (SYNC_TTL_HOURS in scripts/lib/price-sync.mjs); if the job stops, rows show as out of stock after ~3h.
+- Row expiry: every run sets expires_at = now + 6h (SYNC_TTL_HOURS in scripts/lib/price-sync.mjs; renewal goes through the renew_source_offers RPC to avoid the 8s statement timeout). If the job stops, rows drop out of every list/stat after ~6h (query-time expires_at filter) instead of being shown.
+- Rules (scripts/lib/offer-rules.mjs): invalid rows (no_url, price_diff, placeholder_price, abnormal_high, source_stale, generic_link) are hidden with hidden_reason='invalid:<rule>'; out-of-stock rows stay in the DB and only appear in the 「缺货」 section. Reversible: update raw_offers set hidden=false, hidden_reason=null where hidden_reason like 'invalid:%'.
 
 ## Commands
 - Start / re-install after a box restart or replacement: `bash /workspace/aisitebijia-sync/start.sh` (idempotent)

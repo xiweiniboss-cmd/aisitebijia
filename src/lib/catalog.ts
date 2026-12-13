@@ -434,9 +434,13 @@ export function buildProductGroups(
   canonicalProducts: CanonicalProduct[] = canonicalCatalog,
 ): ProductGroup[] {
   const map = new Map<string, ProductGroup>();
+  const outOfStock = new Map<string, number>();
 
   for (const offer of offers.filter((item) => !item.hidden)) {
     const product = resolveOfferProduct(offer, canonicalProducts);
+    const available = isAvailable(offer);
+    // Invalid / stale offers are not listed at all; out-of-stock ones are only counted (they live in the 缺货 section).
+    if (!available && !isOutOfStockListing(offer)) continue;
 
     const current =
       map.get(product.id) ||
@@ -454,15 +458,16 @@ export function buildProductGroups(
         anomalyFlags: [],
       } satisfies ProductGroup);
 
-    current.offers.push(offer);
+    if (available) current.offers.push(offer);
+    else outOfStock.set(product.id, (outOfStock.get(product.id) || 0) + 1);
     map.set(product.id, current);
   }
 
   for (const product of map.values()) {
     product.offers.sort(compareOffers);
     product.offerCount = product.offers.length;
-    product.inStockCount = product.offers.filter(isAvailable).length;
-    product.outOfStockCount = Math.max(0, product.offers.length - product.inStockCount);
+    product.inStockCount = product.offers.length;
+    product.outOfStockCount = outOfStock.get(product.id) || 0;
     const displayLowestOffer = getDisplayLowestOffer(product.offers);
     const priceMeta = getOfferPriceMeta(displayLowestOffer);
 
@@ -506,6 +511,18 @@ export function isAvailable(offer: RawOffer): boolean {
   if (isExpired(offer.expiresAt)) return false;
 
   return true;
+}
+
+/**
+ * A valid offer the source marks out of stock: shown only in the collapsed 缺货 section, never in the main list,
+ * lowest price or in-stock stats. Expired / stale / failed or unusable rows are invalid, not out of stock.
+ */
+export function isOutOfStockListing(offer: RawOffer): boolean {
+  if (offer.hidden || offer.status !== "out_of_stock") return false;
+  if (!hasUsablePrice(offer) || !offer.url) return false;
+  if (offer.effectiveStatus && ["stale", "failed"].includes(offer.effectiveStatus)) return false;
+  if (offer.freshnessStatus && ["expired", "failed"].includes(offer.freshnessStatus)) return false;
+  return !isExpired(offer.expiresAt);
 }
 
 export function getOfferPriceMeta(

@@ -4,11 +4,12 @@ import { listPublicProductOffers } from "@/lib/data";
 export const revalidate = 300;
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const result = await listPublicProductOffers(id);
+  const stock = request.nextUrl.searchParams.get("stock");
+  const result = await listPublicProductOffers(id, stock);
 
   return NextResponse.json(result, {
     headers: {

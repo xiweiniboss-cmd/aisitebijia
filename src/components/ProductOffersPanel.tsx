@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, ArrowUpDown, ChevronDown, ListFilter } from "lucide-react";
+import { ArrowUpRight, ArrowUpDown, ChevronDown, CircleOff, ListFilter } from "lucide-react";
 import { useEffect, useState } from "react";
 import { sourceLabel, sourceSecondaryLabel } from "@/components/offerLabels";
 import { isAvailable } from "@/lib/catalog";
@@ -13,22 +13,14 @@ type ProductOffersResponse = {
   generatedAt: string;
 };
 
-export function ProductOffersPanel({
-  productId,
-  initialCount,
-}: {
-  productId: string;
-  initialCount: number;
-}) {
+function useOffers(productId: string, section: "available" | "out_of_stock", enabled: boolean) {
   const [data, setData] = useState<ProductOffersResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);
-
   const [retry, setRetry] = useState(0);
-  const [stock, setStock] = useState("全部");
-  const [sort, setSort] = useState("default");
 
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
 
     async function loadOffers() {
@@ -36,7 +28,7 @@ export function ProductOffersPanel({
       setError(null);
 
       try {
-        const response = await fetch(`/api/products/${encodeURIComponent(productId)}/offers`, {
+        const response = await fetch(`/api/products/${encodeURIComponent(productId)}/offers?stock=${section}`, {
           signal: controller.signal,
         });
 
@@ -54,10 +46,28 @@ export function ProductOffersPanel({
     loadOffers();
 
     return () => controller.abort();
-  }, [productId, retry]);
+  }, [productId, section, enabled, retry]);
+
+  return { data, loading, error, reload: () => setRetry((value) => value + 1) };
+}
+
+export function ProductOffersPanel({
+  productId,
+  initialCount,
+  outOfStockCount = 0,
+}: {
+  productId: string;
+  initialCount: number;
+  outOfStockCount?: number;
+}) {
+  const [sort, setSort] = useState("default");
+  const [showOutOfStock, setShowOutOfStock] = useState(false);
+  const main = useOffers(productId, "available", true);
+  const oos = useOffers(productId, "out_of_stock", showOutOfStock);
+  const { data, loading, error } = main;
 
   const offers = data?.offers ?? [];
-  const visible = offers.filter((offer) => stock === "全部" || isAvailable(offer) === (stock === "有货"));
+  const visible = [...offers];
   if (sort !== "default") {
     visible.sort((a, b) => {
       if (a.price === null || b.price === null) return Number(a.price === null) - Number(b.price === null);
@@ -68,15 +78,8 @@ export function ProductOffersPanel({
   return (
     <section className="quotes" aria-labelledby="quotes-title">
       <div className="quote-controls">
-        <h2 id="quotes-title">渠道报价 <span>{initialCount.toLocaleString("zh-CN")} 条</span></h2>
+        <h2 id="quotes-title">有货报价 <span>{initialCount.toLocaleString("zh-CN")} 条</span></h2>
         <div className="quote-actions">
-          <div role="group" aria-label="按库存筛选">
-            {["全部", "有货", "缺货"].map((option) => (
-              <button key={option} aria-pressed={stock === option} onClick={() => setStock(option)}>
-                {option}
-              </button>
-            ))}
-          </div>
           <label>
             <ArrowUpDown size={15} />
             <select aria-label="报价排序" value={sort} onChange={(event) => setSort(event.target.value)}>
@@ -99,7 +102,7 @@ export function ProductOffersPanel({
       ) : error ? (
         <div className="quote-message" role="alert">
           报价加载失败，请检查网络后重试。
-          <button onClick={() => setRetry(retry + 1)}>重新加载</button>
+          <button onClick={main.reload}>重新加载</button>
         </div>
       ) : (
         <>
@@ -109,12 +112,41 @@ export function ProductOffersPanel({
           {visible.length ? <OfferTable offers={visible} /> : (
             <div className="quote-message" role="status">
               <ListFilter size={20} />
-              {offers.length ? (
-                <>当前列表没有匹配的报价。<button onClick={() => setStock("全部")}>查看全部</button></>
-              ) : "暂无渠道报价，请稍后再查看。"}
+              暂无有货报价，请稍后再查看。
             </div>
           )}
         </>
+      )}
+
+      {outOfStockCount > 0 && (
+        <details
+          className="oos-section"
+          onToggle={(event) => {
+            if (event.currentTarget.open) setShowOutOfStock(true);
+          }}
+        >
+          <summary>
+            <CircleOff size={18} />
+            缺货 <span>{outOfStockCount.toLocaleString("zh-CN")} 条</span>
+            <ChevronDown size={16} aria-hidden="true" />
+          </summary>
+          <p className="quote-limit">以下渠道当前显示缺货，不计入最低价和有货数量。</p>
+          {oos.loading ? (
+            <div role="status">
+              <span className="sr-only">正在加载缺货报价</span>
+              <div className="detail-placeholder mb-2 h-16" />
+            </div>
+          ) : oos.error ? (
+            <div className="quote-message" role="alert">
+              缺货报价加载失败。
+              <button onClick={oos.reload}>重新加载</button>
+            </div>
+          ) : oos.data?.offers.length ? (
+            <OfferTable offers={oos.data.offers} />
+          ) : (
+            <div className="quote-message" role="status">暂无缺货报价。</div>
+          )}
+        </details>
       )}
     </section>
   );

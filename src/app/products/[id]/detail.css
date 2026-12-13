@@ -455,3 +455,17 @@
   .product-detail * { transition: none; animation: none }
   .card-stack { transform: rotateX(12deg) rotateY(-21deg) rotateZ(-10deg) }
 }
+
+/* 缺货折叠区：不计入最低价和有货数量，默认收起 */
+.oos-section { margin-top: 28px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.oos-section > summary {
+  display: flex; align-items: center; gap: 8px; padding: 16px 20px; cursor: pointer; list-style: none;
+  color: var(--muted); font-weight: 700; font-size: 16px;
+}
+.oos-section > summary::-webkit-details-marker { display: none }
+.oos-section > summary span { font-weight: 400; font-size: 14px }
+.oos-section > summary svg:last-child { margin-left: auto; transition: transform .18s }
+.oos-section[open] > summary svg:last-child { transform: rotate(180deg) }
+.oos-section[open] > summary { border-bottom: 1px solid var(--line); color: white }
+.oos-section > .quote-limit { margin: 12px 20px }
+.oos-section .offer-table { border: 0; border-radius: 0; box-shadow: none }
