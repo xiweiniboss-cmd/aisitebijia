@@ -1,0 +1,75 @@
+<svg viewBox="0 0 800 420" xmlns="http://www.w3.org/2000/svg" fill="none">
+  <defs>
+    <linearGradient id="ring">
+      <stop stop-color="#48c5f4" stop-opacity=".12"/>
+      <stop offset=".2" stop-color="#5ee8ff" stop-opacity=".5"/>
+      <stop offset=".44" stop-color="#58ffdc"/>
+      <stop offset=".63" stop-color="#b6fff0"/>
+      <stop offset=".85" stop-color="#5bf4ff" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#2dcacb" stop-opacity=".12"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#91fff2" stop-opacity=".65"/>
+      <stop offset=".32" stop-color="#26ffe1" stop-opacity=".33"/>
+      <stop offset="1" stop-color="#14a2a2" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="spot">
+      <stop stop-color="white"/>
+      <stop offset=".15" stop-color="#abfff9"/>
+      <stop offset=".42" stop-color="#13e1ff" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#13fade" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="beam" x2="0" y2="1">
+      <stop stop-color="#25f3ff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#5cfff9" stop-opacity=".28"/>
+    </linearGradient>
+    <g id="spark">
+      <circle r="11" fill="url(#spot)"/>
+      <ellipse rx="26" ry="1" fill="url(#spot)"/>
+    </g>
+    <g id="stars" fill="#a6ecff">
+      <circle r="1.2"/><circle cx="73" cy="15" r=".95"/>
+      <circle cx="108" cy="46" r=".65"/><circle cx="185" cy="24" r="1.1"/>
+      <circle cx="47" cy="86" r=".7"/><circle cx="6" cy="48" r=".5"/>
+      <circle cx="157" cy="76" r=".72"/><circle cx="110" cy="105" r="1.3"/>
+      <circle cx="209" cy="66" r=".64"/><circle cx="139" cy="10" r=".5"/>
+    </g>
+    <pattern id="rays" width="31" height="240" patternUnits="userSpaceOnUse">
+      <path d="M0 0V240M8 145v88m5-154v161" stroke="#75fff7" opacity=".2"/>
+    </pattern>
+  </defs>
+  <g opacity=".48">
+    <use href="#stars" x="104" y="80"/><use href="#stars" x="390" y="24"/>
+    <use href="#stars" x="548" y="62"/><use href="#stars" x="77" y="202"/>
+    <use href="#stars" x="543" y="227"/><use href="#stars" x="187" y="281"/>
+    <use href="#stars" transform="translate(714 132) scale(.75) rotate(60)"/>
+    <use href="#stars" transform="translate(373 110) scale(.65) rotate(170)"/>
+  </g>
+  <g stroke="url(#ring)" opacity=".22" transform="rotate(-13 400 205)">
+    <ellipse cx="400" cy="205" rx="393" ry="92"/>
+    <ellipse cx="400" cy="205" rx="398" ry="102" stroke-dasharray="2 7"/>
+    <ellipse cx="400" cy="205" rx="360" ry="88" opacity=".48"/>
+  </g>
+  <g transform="translate(400 328)">
+    <ellipse rx="345" ry="56" fill="url(#light)" opacity=".76"/>
+    <ellipse rx="163" ry="108" fill="url(#light)" opacity=".38"/>
+    <ellipse rx="217" ry="22" fill="url(#light)"/>
+    <path d="M-202-190H202L142 0h-284Z" fill="url(#beam)" opacity=".46"/>
+    <path d="M-176-123H176L135 0h-270Z" fill="url(#rays)" opacity=".35"/>
+    <g stroke="url(#ring)">
+      <ellipse rx="311" ry="51" opacity=".38"/>
+      <ellipse rx="288" ry="45" opacity=".58" stroke-dasharray="1 7"/>
+      <ellipse rx="241" ry="36" opacity=".44"/>
+      <ellipse rx="231" ry="32" opacity=".3"/>
+      <ellipse rx="206" ry="28" opacity=".75" stroke-width="1.7"/>
+      <ellipse rx="182" ry="22" opacity=".5" stroke-dasharray="5 5"/>
+      <ellipse rx="140" ry="14"/>
+      <ellipse rx="129" ry="11" opacity=".5"/>
+    </g>
+    <ellipse rx="173" ry="5" fill="url(#spot)"/>
+    <use href="#spark" x="-174" y="15"/><use href="#spark" x="217" y="16"/>
+  </g>
+  <use href="#spark" transform="translate(646 79) scale(.78)"/>
+  <use href="#spark" transform="translate(135 132) scale(.6)"/>
+  <use href="#spark" transform="translate(335 39) scale(.5)"/>
+</svg>

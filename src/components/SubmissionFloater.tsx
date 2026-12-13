@@ -12,17 +12,16 @@ export function SubmissionFloater() {
   const [status, setStatus] = useState<Status>("idle");
   const [message, setMessage] = useState<string | null>(null);
   const [urlsText, setUrlsText] = useState("");
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
 
   const parsed = useMemo(() => parseUrls(urlsText), [urlsText]);
 
   useEffect(() => {
-    if (!open) return;
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const dialog = dialogRef.current;
+    if (!open || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
   }, [open]);
 
   useEffect(() => {
@@ -95,25 +94,29 @@ export function SubmissionFloater() {
   return (
     <>
       {open ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#202829]/30 px-4"
+        <dialog
+          ref={dialogRef}
+          aria-label="提交渠道"
+          className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-transparent backdrop:bg-[#020812]/75 backdrop:backdrop-blur-sm"
           onClick={close}
+          onCancel={close}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-[0_30px_80px_rgba(45,52,53,0.18)]"
+            className="max-h-[92dvh] overflow-y-auto rounded-2xl border border-slate-700 bg-[#101c2a] p-5 text-white shadow-2xl sm:p-6"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-start justify-between">
               <div>
-                <h2 className="text-lg font-semibold text-[#2d3435]">提交渠道</h2>
-                <p className="mt-1 text-sm text-[#5a6061]">
+                <h2 className="text-lg font-semibold text-white">提交渠道</h2>
+                <p className="mt-1 text-sm text-slate-300">
                   推荐你知道的卡网/镜像/代充链接，系统会先解析和试采集，再决定是否加入比价。
                 </p>
               </div>
               <button
                 type="button"
+                aria-label="关闭"
                 onClick={close}
-                className="rounded-full p-1 text-[#5a6061] hover:bg-stone-100"
+                className="rounded-lg p-2 text-slate-300 hover:bg-slate-700"
               >
                 <X size={18} />
               </button>
@@ -136,11 +139,11 @@ export function SubmissionFloater() {
                     value={urlsText}
                     onChange={(event) => setUrlsText(event.target.value)}
                     placeholder={"每行一个链接，也可以直接粘贴一整段文字\nhttps://example.com/\nhttps://example.com/shop/demo"}
-                    className="w-full resize-y rounded-lg border border-stone-300 bg-stone-50 px-3 py-2 text-sm outline-none focus:border-[#2d3435]"
+                    className="w-full resize-y rounded-lg border border-slate-600 bg-[#0b1521] px-3 py-2 text-sm outline-none focus:border-[#54f2ce]"
                   />
                 </Field>
                 {urlsText.trim() ? (
-                  <div className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-xs text-[#5a6061]">
+                  <div className="rounded-lg border border-slate-700 bg-[#0b1521] px-3 py-2 text-xs text-slate-300">
                     已识别 {parsed.urls.length} 个链接
                     {parsed.duplicateCount > 0 ? `，已去重 ${parsed.duplicateCount} 个重复链接` : ""}
                     {parsed.urls.length > MAX_BATCH_SIZE ? `。单次最多 ${MAX_BATCH_SIZE} 个，请分批提交。` : "。"}
@@ -152,7 +155,7 @@ export function SubmissionFloater() {
                     type="text"
                     maxLength={200}
                     placeholder="如未填写会从域名生成"
-                    className="h-10 w-full rounded-lg border border-stone-300 bg-stone-50 px-3 text-sm outline-none focus:border-[#2d3435]"
+                    className="h-10 w-full rounded-lg border border-slate-600 bg-[#0b1521] px-3 text-sm outline-none focus:border-[#54f2ce]"
                   />
                 </Field>
                 <Field label="联系方式（可选）">
@@ -161,7 +164,7 @@ export function SubmissionFloater() {
                     type="text"
                     maxLength={200}
                     placeholder="邮箱 / TG / 其它"
-                    className="h-10 w-full rounded-lg border border-stone-300 bg-stone-50 px-3 text-sm outline-none focus:border-[#2d3435]"
+                    className="h-10 w-full rounded-lg border border-slate-600 bg-[#0b1521] px-3 text-sm outline-none focus:border-[#54f2ce]"
                   />
                 </Field>
                 <Field label="备注（可选）">
@@ -170,7 +173,7 @@ export function SubmissionFloater() {
                     rows={3}
                     maxLength={500}
                     placeholder="价格特点、库存稳定度、注意事项..."
-                    className="w-full resize-y rounded-lg border border-stone-300 bg-stone-50 px-3 py-2 text-sm outline-none focus:border-[#2d3435]"
+                    className="w-full resize-y rounded-lg border border-slate-600 bg-[#0b1521] px-3 py-2 text-sm outline-none focus:border-[#54f2ce]"
                   />
                 </Field>
 
@@ -204,7 +207,7 @@ export function SubmissionFloater() {
               </form>
             ) : null}
           </div>
-        </div>
+        </dialog>
       ) : null}
     </>
   );
@@ -247,7 +250,7 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-medium text-[#5a6061]">
+      <span className="mb-1 block text-xs font-medium text-slate-300">
         {label}
         {required ? <span className="ml-1 text-red-500">*</span> : null}
       </span>
