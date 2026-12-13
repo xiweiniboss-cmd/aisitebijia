@@ -1,5 +1,5 @@
 ---
-name: PriceAI
+name: 可乐AI比价
 description: AI subscription price comparison and source collection tool.
 colors:
   ink: "#202829"
@@ -80,15 +80,15 @@ components:
     height: "44px"
 ---
 
-# Design System: PriceAI
+# Design System: 可乐AI比价
 
 ## 1. Overview
 
 **Creative North Star: "The Price Desk"**
 
-PriceAI should feel like a calm comparison desk for noisy AI subscription markets. The interface has a restrained editorial surface, but its real job is operational: scan, compare, verify, and move quickly to the original source.
+可乐AI比价 should feel like a calm comparison desk for noisy AI subscription markets. The interface has a restrained editorial surface, but its real job is operational: scan, compare, verify, and move quickly to the original source.
 
-The visual system uses soft tinted neutrals, compact controls, light borders, and table-first information hierarchy. The PriceAI logo and serif headings add identity, while the surrounding UI stays familiar and work-focused.
+The home page uses soft tinted neutrals, compact controls, light borders, and table-first information hierarchy. The 可乐AI比价 logo and serif headings add identity, while the surrounding UI stays familiar and work-focused.
 
 This system rejects marketing-site composition, decorative AI motifs, heavy gradients, and ambiguous trust badges. Data should look specific, current, and easy to challenge.
 
@@ -107,7 +107,7 @@ The palette is a restrained warm-gray product system with one fresh green brand 
 
 - **Ink Black-Green** (`#202829`): Logo text, headings, table emphasis, and primary text moments.
 - **Working Charcoal** (`#2d3435`): Primary buttons, body foreground, and control text.
-- **Radar Green** (`#45bf78`): Logo signal line and occasional brand-positive accents. Use sparingly.
+- **Radar Green** (`#45bf78`): Positive accents on light surfaces. Use sparingly.
 
 ### Secondary
 
@@ -118,7 +118,7 @@ The palette is a restrained warm-gray product system with one fresh green brand 
 ### Neutral
 
 - **Page White-Gray** (`#f9f9f9`): Main page background.
-- **Tinted White** (`#f8f8f8`): Primary button text and light logo fill.
+- **Tinted White** (`#f8f8f8`): Primary button text on dark controls.
 - **Border Fog** (`#adb3b4`): Low-opacity rings, dividers, and stable container boundaries.
 
 ### Semantic
@@ -144,7 +144,7 @@ The palette is a restrained warm-gray product system with one fresh green brand 
 
 ### Hierarchy
 
-- **Display** (600-800, 2.25rem to 3rem, 1.12 line-height): Page titles and product detail names only.
+- **Display** (600-800, 2.25rem to 3rem, 1.12 line-height): Page titles on light surfaces.
 - **Headline** (600, 1.5rem to 1.875rem, 1.2 line-height): Section titles and empty states.
 - **Title** (700, 1rem, 1.35 line-height): Product names, source names, and important row labels.
 - **Body** (400-500, 0.875rem, 1.7 line-height): Summaries, helper text, admin explanations, and row metadata.
@@ -230,3 +230,14 @@ Don't make manual price entry feel like the default workflow.
 Don't add nested cards, decorative blobs, gradient text, or marketing-style hero sections.
 
 Don't let filters, labels, or buttons resize unpredictably when Chinese text is longer than expected.
+
+## 7. Product detail
+
+The logo pairs a mint C and downward price marker with the 可乐AI比价 wordmark.
+Use the same SVG for the header and browser icon. The product route uses a dark
+comparison surface, sans-serif titles and a mint price accent. The
+layered platform card is decorative. Keep names, prices, stock, and timestamps
+outside its transform. Pointer response is limited to mouse input with motion
+enabled. Use flat rows on desktop and reflow the same fields into a compact
+list on small screens. Summary totals cover the catalog while local filters
+apply only to the loaded offers.

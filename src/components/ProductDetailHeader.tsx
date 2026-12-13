@@ -16,16 +16,16 @@ export function ProductDetailHeader() {
   }, []);
 
   return (
-    <header className="sticky top-0 z-30 bg-[#f9f9f9]/85 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-[1300px] items-center justify-between px-5 py-4 sm:px-8">
-        <Link href={returnHref} className="inline-flex items-center gap-2 text-sm font-semibold text-[#5a6061] hover:text-[#2d3435]">
-          <ArrowLeft size={17} />
-          返回首页
+    <header className="detail-nav">
+      <div className="detail-width">
+        <Link href={returnHref} aria-label="可乐AI比价 首页">
+          <AppLogo compact />
         </Link>
-        <div className="flex items-center gap-3">
+        <div className="detail-links flex items-center gap-3">
           <FeedbackLink compact />
-          <Link href={returnHref} aria-label="PriceAI 首页" className="shrink-0">
-            <AppLogo compact />
+          <Link href={returnHref}>
+            <ArrowLeft size={16} />
+            返回首页
           </Link>
         </div>
       </div>

@@ -1,6 +1,6 @@
 # 配置说明
 
-本文档整理 PriceAI 本地开发和部署前需要准备的配置。
+本文档整理可乐AI比价本地开发和部署前需要准备的配置。
 
 ## 环境变量
 
@@ -19,7 +19,7 @@ cp .env.example .env.local
 | `SUPABASE_SERVICE_ROLE_KEY` | 服务端导入、采集、写入数据库需要 |
 | `ADMIN_PASSWORD` | 后台登录和本地管理接口密码 |
 | `CRON_SECRET` | 线上定时采集接口鉴权 |
-| `CRON_PUBLIC_BASE_URL` | 线上站点地址，例如 `https://priceai.cc` |
+| `CRON_PUBLIC_BASE_URL` | 线上站点地址，例如 `https://aisitebijia.xiweiniboss.workers.dev` |
 | `NEXT_PUBLIC_GA_MEASUREMENT_ID` | 可选，Google Analytics 4 Measurement ID |
 
 不要把 `.env.local`、service role key 或后台密码提交到仓库。

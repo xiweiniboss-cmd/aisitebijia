@@ -3,9 +3,9 @@ import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AI 比价雷达",
-  description: "AI 订阅卡网报价聚合与半自动采集工具",
-  applicationName: "PriceAI",
+  title: { default: "可乐AI比价", template: "%s | 可乐AI比价" },
+  description: "可乐AI比价聚合多渠道 AI 订阅报价，比较有货最低价、库存和更新时间，直达原始渠道。",
+  applicationName: "可乐AI比价",
   icons: {
     icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
     shortcut: ["/icon.svg"],

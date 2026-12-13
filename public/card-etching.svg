@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 208" fill="none">
+  <defs>
+    <linearGradient id="shine">
+      <stop stop-color="#2cf8f2" stop-opacity="0"/>
+      <stop offset=".45" stop-color="#2cf8f2" stop-opacity=".12"/>
+      <stop offset=".8" stop-color="#abfff5" stop-opacity=".68"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".14"/>
+    </linearGradient>
+    <path id="wave" d="M-20 69C84 86 140 294 250 135S345 52 390 76" stroke="url(#shine)" stroke-width=".8"/>
+    <g id="ribbon">
+      <use href="#wave"/><use href="#wave" transform="rotate(2 238 149)"/>
+      <use href="#wave" transform="rotate(4 238 149)"/><use href="#wave" transform="rotate(6 238 149)"/>
+      <use href="#wave" transform="rotate(8 238 149)"/><use href="#wave" transform="rotate(10 238 149)"/>
+    </g>
+  </defs>
+  <use href="#ribbon" transform="rotate(-24 238 149)"/>
+  <use href="#ribbon" transform="rotate(-12 238 149)"/>
+  <use href="#ribbon"/>
+  <use href="#ribbon" transform="rotate(12 238 149)"/>
+  <use href="#ribbon" transform="rotate(24 238 149)"/>
+  <use href="#ribbon" transform="rotate(36 238 149)"/>
+</svg>

@@ -1,5 +1,5 @@
 name: Bug report
-description: 报告 PriceAI 的错误或异常行为
+description: 报告可乐AI比价的错误或异常行为
 title: "[Bug]: "
 labels: ["bug"]
 body:
