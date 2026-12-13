@@ -78,7 +78,7 @@ export function invalidReason(offer) {
   const byTitle = titleInvalidReason(offer.title, offer.productId);
   if (byTitle) return byTitle;
   const price = Number(offer.price);
-  if (offer.price === null || offer.price === undefined || !Number.isFinite(price) || price <= 0) return "placeholder_price";
+  if (offer.price === null || offer.price === undefined || !Number.isFinite(price) || price <= 0 || isPlaceholderPrice(price)) return "placeholder_price";
   const free = offer.freeTier ?? FREE_TIER_PRODUCT_IDS.has(String(offer.productId || ""));
   if (price < (free ? MIN_FREE_PRICE : MIN_PAID_PRICE)) return "placeholder_price";
   if (price >= MAX_PRICE) return "abnormal_high";
@@ -93,4 +93,12 @@ export function invalidReason(offer) {
 export function isOutOfStock(inStockFlag, stockCount) {
   if (!inStockFlag) return true;
   return stockCount === 0 || stockCount === "0";
+}
+
+
+// Shared with the read path so previously imported sentinel prices disappear too.
+export const PLACEHOLDER_PRICES = [8888, 9999, 88888, 99999];
+
+export function isPlaceholderPrice(price) {
+  return PLACEHOLDER_PRICES.includes(price);
 }

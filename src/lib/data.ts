@@ -2,7 +2,8 @@ import "server-only";
 
 import { listSubmissions } from "./admin";
 import { buildProductGroups, canonicalCatalog, getOfferPriceMeta, isAvailable, isOutOfStockListing, resolveOfferProduct } from "./catalog";
-import { IMPORT_SOURCE_IDS, NOT_IMPORTED_FILTER } from "./import-sources";
+import { PLACEHOLDER_PRICES } from "../../scripts/lib/offer-rules.mjs";
+import { IMPORT_SOURCE_IDS, isImportedSourceId, NOT_IMPORTED_FILTER } from "./import-sources";
 import { isSupabaseConfigured } from "./env";
 import { seedRawOffers, seedSources } from "./sample-data";
 import { getSupabaseServerClient } from "./supabase";
@@ -22,6 +23,32 @@ const PUBLIC_OFFER_LIMIT = 1200;
 const SUPABASE_PAGE_SIZE = 1000;
 // Snapshot imports hold tens of thousands of rows; cap how many one request returns.
 const IMPORTED_PRODUCT_OFFER_LIMIT = 500;
+
+// Split imports into two disjoint sets BEFORE any product filter or limit.
+// Fetch possible overrides with collected rows, and leave the bulk in Postgres.
+// This is only a coarse PostgREST prefilter. catalog.ts decides the actual tier.
+const reviewTitle = [
+  "office|notion|专用|kyc|代认证|代过|门户验证",
+  "试用|体验号|体验卡|白嫖|免费|free[[:space:]]+trial|[0零][[:space:]]*元|资格",
+  "随机包|绑卡|不带[[:space:]]*pro|ulrta|ultra|gemini|google[[:space:]]*ai",
+  "5.*20|20.*5|500|25[[:space:]]*[x×]|50[[:space:]]*[x×]|[x×][[:space:]]*25|[x×][[:space:]]*50|gpt[[:space:]-]*go",
+].join("|");
+const reviewFilter = [
+  `source_title.imatch.${reviewTitle}`,
+  "and(canonical_product_id.in.(gemini-plus,gemini-ultra),source_title.imatch.pro)",
+  `price.in.(${PLACEHOLDER_PRICES.join(",")})`,
+].join(",");
+
+function remainingImports(count?: "exact") {
+  return getSupabaseServerClient()!
+    .from("raw_offers")
+    .select("*", { count })
+    .in("source_id", IMPORT_SOURCE_IDS)
+    .eq("hidden", false)
+    .not("source_title", "imatch", reviewTitle)
+    .or("canonical_product_id.not.in.(gemini-plus,gemini-ultra),source_title.not.imatch.pro")
+    .not("price", "in", `(${PLACEHOLDER_PRICES.join(",")})`);
+}
 
 type ImportedProductStat = {
   productId: string;
@@ -74,7 +101,7 @@ export async function getDashboardData(): Promise<DashboardData> {
   return readDashboardData();
 }
 
-async function readDashboardData(): Promise<DashboardData> {
+async function readDashboardData(includeReviewed = false): Promise<DashboardData> {
   const supabase = getSupabaseServerClient();
 
   if (!supabase) {
@@ -97,11 +124,26 @@ async function readDashboardData(): Promise<DashboardData> {
     const offers = offerRows.map(mapRawOffer);
     const products = (productsResult.data || []).map(mapCanonicalProduct);
 
-    return buildDashboard(offers, sources, products.length ? products : canonicalCatalog, true, importedStats);
+    const remaining = await subtractReviewedImports(importedStats, offers);
+    for (const offer of offers) applyReviewedTier(offer);
+    const dashboard = buildDashboard(offers, sources, products.length ? products : canonicalCatalog, true, remaining);
+    if (!includeReviewed) dashboard.rawOffers = offers.filter((offer) => !isImportedSourceId(offer.sourceId));
+    dashboard.importedOfferCount = remaining.reduce((sum, stat) => sum + stat.offerCount, 0)
+      + offers.filter((offer) => isImportedSourceId(offer.sourceId) && isAvailable(offer)).length;
+    return dashboard;
   } catch (error) {
     console.warn("Falling back to seed data because Supabase read failed:", error);
     return buildDashboard(seedRawOffers, seedSources, canonicalCatalog, isSupabaseConfigured());
   }
+}
+
+// Keep public offer metadata consistent with its resolved group, without writing back.
+function applyReviewedTier(offer: RawOffer) {
+  if (!isImportedSourceId(offer.sourceId)) return offer;
+  const product = resolveOfferProduct(offer);
+  offer.canonicalProductId = product.id;
+  offer.categorySlug = product.platform;
+  return offer;
 }
 
 async function listVisibleRawOfferRows(): Promise<Record<string, unknown>[]> {
@@ -116,8 +158,10 @@ async function listVisibleRawOfferRows(): Promise<Record<string, unknown>[]> {
       .from("raw_offers")
       .select("*")
       .eq("hidden", false)
-      .or(NOT_IMPORTED_FILTER)
-      .order("captured_at", { ascending: false })
+      .or(`${NOT_IMPORTED_FILTER},and(or(${reviewFilter}),price.not.is.null,url.not.is.null,` +
+        `freshness_status.not.in.(expired,failed),or(expires_at.is.null,expires_at.gt.${new Date().toISOString()}),` +
+        "or(status.eq.out_of_stock,effective_status.not.in.(unavailable,stale,failed)))")
+      .order("id")
       .range(from, to);
 
     if (error) throw error;
@@ -153,6 +197,35 @@ async function listImportedProductStats(): Promise<ImportedProductStat[]> {
         ? mapRawOffer(row.lowest_offer as Record<string, unknown>)
         : null,
   }));
+}
+
+// The RPC includes the reviewed rows under their old ids. Remove their original
+// contributions once before buildProductGroups adds them under the resolved ids.
+async function subtractReviewedImports(stats: ImportedProductStat[], offers: RawOffer[]) {
+  const byId = new Map(stats.map((stat) => [stat.productId, stat]));
+  for (const offer of offers) {
+    if (!isImportedSourceId(offer.sourceId)) continue;
+    const stat = byId.get(offer.canonicalProductId || "");
+    if (!stat) continue;
+    // Count according to the original RPC even for newly hidden sentinel prices.
+    if (offer.status !== "out_of_stock") {
+      stat.offerCount--;
+      stat.inStockCount--;
+      if (stat.lowestOffer?.id === offer.id) stat.lowestOffer = null;
+    } else {
+      stat.outOfStockCount--;
+    }
+  }
+
+  await Promise.all(stats.map(async (stat) => {
+    if (stat.inStockCount <= 0 || stat.lowestOffer) return;
+    const { data, error } = await applyImportedStockSection(
+      remainingImports().eq("canonical_product_id", stat.productId), "available",
+    ).order("price").order("verified_at", { ascending: false }).limit(1);
+    if (error) throw error;
+    if (data?.length) stat.lowestOffer = mapRawOffer(data[0]);
+  }));
+  return stats.filter((stat) => stat.inStockCount > 0 || stat.outOfStockCount > 0);
 }
 
 function mergeImportedStats(
@@ -235,11 +308,7 @@ async function queryImportedOffers(
   const typeFilter = filters.productType && filters.productType !== "全部" ? filters.productType : null;
 
   let query = applyImportedStockSection(
-    supabase
-      .from("raw_offers")
-      .select("*", { count: "exact" })
-      .in("source_id", IMPORT_SOURCE_IDS)
-      .eq("hidden", false),
+    remainingImports("exact"),
     stockSectionOf(filters.stock),
   );
 
@@ -383,40 +452,27 @@ export async function listPublicProductOffers(id: string, stock: string | null =
         };
       }
 
-      const collectedQuery = supabase
-        .from("raw_offers")
-        .select("*")
-        .eq("hidden", false)
-        .eq("canonical_product_id", product.id)
-        .or(NOT_IMPORTED_FILTER)
-        .order("price", { ascending: true, nullsFirst: false })
-        .limit(PUBLIC_OFFER_LIMIT);
       const importedQuery = applyImportedStockSection(
-        supabase
-          .from("raw_offers")
-          .select("*", { count: "exact" })
-          .in("source_id", IMPORT_SOURCE_IDS)
-          .eq("hidden", false)
-          .eq("canonical_product_id", product.id),
+        remainingImports("exact").eq("canonical_product_id", product.id),
         section,
       )
         .order("price", { ascending: true, nullsFirst: false })
         .limit(IMPORTED_PRODUCT_OFFER_LIMIT);
 
       const [
-        { data: offerRows, error: offerError },
+        offerRows,
         { data: importedRows, error: importedError, count: importedCount },
-      ] = await Promise.all([collectedQuery, importedQuery]);
-      if (offerError) throw offerError;
+      ] = await Promise.all([listVisibleRawOfferRows(), importedQuery]);
       if (importedError) console.warn("Imported product offers query failed:", importedError);
 
       const collected = (offerRows || [])
         .map(mapRawOffer)
+        .map(applyReviewedTier)
         .filter((offer) => resolveOfferProduct(offer, products.length ? products : canonicalCatalog).id === product.id)
         .filter((offer) => (section === "out_of_stock" ? isOutOfStockListing(offer) : isAvailable(offer)));
-      // Imported offers carry their category from the snapshot; trust canonical_product_id.
+      // Only rows outside the review set still use the stored product id.
       const imported = importedError ? [] : (importedRows || []).map(mapRawOffer);
-      const offers = [...collected, ...imported].sort(comparePublicOffers);
+      const offers = [...collected, ...imported].sort(comparePublicOffers).slice(0, PUBLIC_OFFER_LIMIT);
 
       return {
         offers,
@@ -443,7 +499,7 @@ export async function listPublicProductOffers(id: string, stock: string | null =
 }
 
 export async function listPublicOffers(filters: OfferListFilters = {}) {
-  const dashboard = await readDashboardData();
+  const dashboard = await readDashboardData(true);
   const products = dashboard.products.map(toExplorerProductSummary);
   const normalizedQuery = (filters.query || "").trim().toLowerCase();
   const limit = Math.min(Math.max(filters.limit || PUBLIC_OFFER_LIMIT, 1), PUBLIC_OFFER_LIMIT);
@@ -473,7 +529,7 @@ export async function listPublicOffers(filters: OfferListFilters = {}) {
       if (filters.platform && filters.platform !== "全部" && product.platform !== filters.platform) return false;
       if (filters.productType && filters.productType !== "全部" && product.productType !== filters.productType) return false;
       // Main list = in stock only; stock=out_of_stock shows the valid-but-out-of-stock offers; invalid/stale are never listed.
-      if (filters.stock === "out_of_stock" ? !isOutOfStockListing(offer) : !isOfferAvailableForPublicList(offer)) return false;
+      if (filters.stock === "out_of_stock" ? !isOutOfStockListing(offer) : !isAvailable(offer)) return false;
       if (offer.price === null && (filters.minPrice != null || filters.maxPrice != null)) return false;
       if (offer.price !== null && filters.minPrice !== null && filters.minPrice !== undefined && offer.price < filters.minPrice) return false;
       if (offer.price !== null && filters.maxPrice !== null && filters.maxPrice !== undefined && offer.price > filters.maxPrice) return false;
@@ -585,22 +641,8 @@ function resolveExplorerProduct(
   return products.find((item) => item.id === classified.id) || products.find((item) => item.id === "other-product") || products[0];
 }
 
-function isOfferAvailableForPublicList(offer: RawOffer): boolean {
-  if (offer.status === "out_of_stock") return false;
-  if (typeof offer.price !== "number" || !Number.isFinite(offer.price)) return false;
-  if (!offer.url) return false;
-  if (offer.effectiveStatus && ["unavailable", "stale", "failed"].includes(offer.effectiveStatus)) return false;
-  if (offer.freshnessStatus && ["expired", "failed"].includes(offer.freshnessStatus)) return false;
-  if (offer.expiresAt) {
-    const timestamp = new Date(offer.expiresAt).getTime();
-    if (Number.isFinite(timestamp) && timestamp <= Date.now()) return false;
-  }
-
-  return true;
-}
-
 function comparePublicOffers(a: RawOffer, b: RawOffer): number {
-  const availableDelta = Number(isOfferAvailableForPublicList(b)) - Number(isOfferAvailableForPublicList(a));
+  const availableDelta = Number(isAvailable(b)) - Number(isAvailable(a));
   if (availableDelta !== 0) return availableDelta;
 
   const priceDelta = (a.price ?? Number.MAX_SAFE_INTEGER) - (b.price ?? Number.MAX_SAFE_INTEGER);

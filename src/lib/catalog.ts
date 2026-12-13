@@ -1,3 +1,5 @@
+import { isPlaceholderPrice } from "../../scripts/lib/offer-rules.mjs";
+import { isImportedSourceId } from "./import-sources";
 import type { CanonicalProduct, ProductGroup, RawOffer } from "./types";
 
 export const platformOptions = [
@@ -91,9 +93,9 @@ export const canonicalCatalog: CanonicalProduct[] = [
     displayName: "ChatGPT Pro 500刀档",
     platform: "ChatGPT",
     productType: "订阅/会员",
-    spec: "Pro / 500 刀 · Pro Max / 25x / 50x",
-    summary: "ChatGPT Pro 500 刀档（卖家常写 Pro Max、25x 或 50x）代充、卡密或成品号。",
-    aliases: ["pro 500", "500刀", "pro max", "25x", "50x"],
+    spec: "Pro / 500 刀 · Pro Max",
+    summary: "ChatGPT Pro 500 刀档代充、卡密或成品号。",
+    aliases: ["pro 500", "500刀", "pro max"],
   },
   {
     id: "chatgpt-pro-unspecified",
@@ -103,7 +105,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     productType: "订阅/会员",
     spec: "Pro",
     summary: "标题里看不出 100/200/500 刀档位的 ChatGPT Pro 商品，下单前请到商家页确认档位。",
-    aliases: ["chatgpt pro", "gpt pro"],
+    aliases: ["chatgpt pro", "gpt pro", "25x", "50x"],
   },
   {
     id: "chatgpt-go",
@@ -311,24 +313,84 @@ export function resolveOfferProduct(
   offer: RawOffer,
   canonicalProducts: CanonicalProduct[] = canonicalCatalog,
 ): CanonicalProduct {
-  const canonicalMap = new Map(canonicalProducts.map((product) => [product.id, product]));
-  const classified = classifyOffer(offer.sourceTitle, { tags: offer.tags, categorySlug: offer.categorySlug });
   const mappedId = offer.canonicalProductId ? legacyCanonicalIdMap[offer.canonicalProductId] || offer.canonicalProductId : null;
 
+  const override = titleProductOverride(offer.sourceTitle, mappedId || "");
+  if (override) return getCanonicalProduct(override);
+  // Imports have authoritative source tiers unless a narrow title rule contradicts them.
+  if (mappedId && isImportedSourceId(offer.sourceId)) return getCanonicalProduct(mappedId);
+
+  const classified = classifyByKeywords(offer.sourceTitle, { tags: offer.tags, categorySlug: offer.categorySlug });
   if (classified.id !== "other-product") return classified;
   if (mappedId && catalogById.has(mappedId)) return getCanonicalProduct(mappedId);
-  if (mappedId && canonicalMap.has(mappedId)) return canonicalMap.get(mappedId)!;
+  if (mappedId) return canonicalProducts.find((product) => product.id === mappedId) ?? classified;
 
   return classified;
 }
 
-export function classifyOffer(
-  title: string,
-  context: {
-    tags?: string[] | string | null;
-    categorySlug?: string | null;
-  } = {},
-): CanonicalProduct {
+
+// null leaves the original classification intact. An explicit "other-product"
+// must win over the stored tier, including when reading an old snapshot.
+function titleProductOverride(title: string, productId: string) {
+  const t = String(title || "").toLowerCase().replace(/×/g, "x").replace(/\s+/g, " ").trim();
+  if (/office\s*365/.test(t)) return "other-product";
+  if (/notion/.test(t)) return "other-tool-account";
+  if (/专用/.test(t) && /邮箱|gmail|hotmail|outlook/.test(t)) return "email-account";
+
+  // A completed verification or an account/top-up is not a verification service.
+  if (!/已过\s*kyc|成品号|直充/.test(t) && /kyc(?:\s*[一-龥]{0,4}认证|\s*(?:连接提取|✅\s*主动触发))|代认证|代过|门户验证/.test(t)) return "other-product";
+
+  const gemini = productId.startsWith("gemini-") || /gemini|google\s*ai/.test(t);
+  const claude = productId.startsWith("claude-") || /claude|克劳德/.test(t);
+  const gpt = productId.startsWith("chatgpt-") ||
+    (!/gemini|google\s*ai|claude|克劳德|grok/.test(t) && /gpt|openai|codex\s*pro|\b(?:plus|team|business)\b/.test(t));
+
+  // Don't match 非零元购, 100元 or decimal prices ending in zero.
+  const offer = t
+    .replace(/(?:非|不是|并非)\s*(?:(?:0|零)\s*元)?\s*(?:试用资格号?|试用号?|资格号|免费版|免费账号)/g, "")
+    .replace(/免费版\s*才(?:能|可以)(?:充值|充)/g, "");
+  const trial = /试用资格|试用(?:母号|号|装)|体验号|体验卡|白嫖|免费领|免费版|免费账[户号]|free\s+trial/.test(offer) ||
+    /(?:^|[^\d.非\s])\s*(?:0|零)\s*元/.test(offer);
+  // A top-up that requires an eligible buyer is not selling the account.
+  const account = /资格(?:老)?号/.test(offer) &&
+    !/(?:需|须|自备|自带)[^，。|｜]{0,8}资格号|资格号\s*(?:代充|直充)/.test(offer);
+  if (trial || account) {
+    return gpt || (account && !gemini && !claude && !/grok|反重力|antigravity/.test(t)) ? "chatgpt-free-account" : "other-product";
+  }
+
+  if (gemini) {
+    // Exclude negated card requirements, e.g. 无需绑卡 and 免绑卡.
+    if (/随机包|试用|绑卡|不带\s*pro|资格普号/.test(offer.replace(/(?:无需|不需(?:要)?|不用|免)\s*绑卡/g, ""))) return "other-product";
+    if (/ultra|ulrta/.test(t)) return "gemini-ultra";
+    if (/pro(?![a-z])/.test(t)) return "gemini-pro-year";
+  }
+  if (claude && /(?:^|\D)5\s*x|x\s*5(?!\d)/.test(t) && /(?:^|\D)20\s*x|x\s*20(?!\d)/.test(t)) {
+    return "other-product";
+  }
+
+  // API credit packs and other platforms can also quote dollars or multipliers.
+  if (productId === "openai-api-cdk" || /api\s*(?:额度|中转)|中转站/.test(t)) return null;
+  if (gpt || /^(?:pro\s*500(?!\d)|500\s*刀$)/.test(t)) {
+    if (/pro\s*500(?!\d)|\$\s*500(?!\d)|(?:^|\D)500\s*刀/.test(t)) return "chatgpt-pro-500";
+    // Do not read "10x 25号" as x25, or "25x" as a 5x subscription.
+    if (/(?:^|\D)(?:25|50)\s*x|(?:^|\D)x\s*(?:25|50)(?!\d|号|日)/.test(t)) return "chatgpt-pro-unspecified";
+    if (/gpt[\s-]*go(?![a-z])/.test(t)) return "chatgpt-go";
+    if (/plus/.test(t) && /半价资格/.test(t) && /直充/.test(t)) return "chatgpt-plus";
+  }
+  return null;
+}
+
+type OfferContext = {
+  tags?: string[] | string | null;
+  categorySlug?: string | null;
+};
+
+export function classifyOffer(title: string, context: OfferContext = {}): CanonicalProduct {
+  const override = titleProductOverride(title, "");
+  return override ? getCanonicalProduct(override) : classifyByKeywords(title, context);
+}
+
+function classifyByKeywords(title: string, context: OfferContext): CanonicalProduct {
   const value = normalizeTitle(title);
   const contextValue = normalizeTitle([normalizeTags(context.tags), context.categorySlug].filter(Boolean).join(" "));
 
@@ -550,7 +612,7 @@ function getDisplayLowestOffer(offers: RawOffer[]): RawOffer | null {
 }
 
 function hasUsablePrice(offer: RawOffer): offer is RawOffer & { price: number } {
-  return typeof offer.price === "number" && Number.isFinite(offer.price);
+  return typeof offer.price === "number" && Number.isFinite(offer.price) && !isPlaceholderPrice(offer.price);
 }
 
 export function collectOfferFlags(offer: RawOffer): string[] {
