@@ -1,36 +1,190 @@
 "use client";
 
-import { Wifi } from "lucide-react";
-import type { PointerEvent } from "react";
+import { Move3d, RotateCcw, Wifi } from "lucide-react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { BrandIcon } from "@/components/BrandIcon";
+import type { cardData } from "./cardData";
+import { formatCurrency, formatRelativeTime } from "@/lib/utils";
+import "./product-card.css";
 
-function tiltCard(event: PointerEvent<HTMLDivElement>) {
-  if (event.pointerType !== "mouse" || !window.matchMedia("(hover: hover) and (prefers-reduced-motion: no-preference)").matches) return;
-  const stage = event.currentTarget;
-  const bounds = stage.getBoundingClientRect();
-  const x = (event.clientX - bounds.left) / bounds.width - 0.5;
-  const y = (event.clientY - bounds.top) / bounds.height - 0.5;
-  stage.style.setProperty("--tilt-x", `${-y * 16}deg`);
-  stage.style.setProperty("--tilt-y", `${x * 22}deg`);
-}
+type CardProduct = ReturnType<typeof cardData>;
 
-function resetCard(event: PointerEvent<HTMLDivElement>) {
-  event.currentTarget.style.removeProperty("--tilt-x");
-  event.currentTarget.style.removeProperty("--tilt-y");
-}
+const initial = { x: 10, y: -19 };
+const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const radians = Math.PI / 180;
+const faceNormal = (x: number, y: number) => Math.cos(x * radians) * Math.cos(y * radians);
+const shortest = (angle: number) => angle - 360 * Math.round(angle / 360);
 
-export function ProductCard({ platform, name }: { platform: string; name: string }) {
+type Drag = {
+  id: number;
+  left: number;
+  top: number;
+  time: number;
+  vx: number;
+  vy: number;
+  scale: number;
+};
+
+export function CardFace({ product }: { product: CardProduct }) {
   return (
-    <div className="card-space" aria-hidden="true" onPointerMove={tiltCard} onPointerLeave={resetCard} onPointerCancel={resetCard}>
-      <div className="card-stack">
-        <div className="card-face">
-          <svg className="card-chip" viewBox="0 0 40 30" fill="none" stroke="currentColor">
-            <path d="M0 10h12l6-10m4 0 6 10h12M0 20h12l6 10m4 0 6-10h12M12 10v10m16-10v10" />
-          </svg>
-          <Wifi className="card-nfc" />
-          <BrandIcon platform={platform} className="card-emblem" />
-          <span>{name}</span>
+    <div className="pass-face pass-front">
+      <svg className="pass-chip" viewBox="0 0 40 30" fill="none" stroke="currentColor">
+        <path d="M0 10h12l6-10m4 0 6 10h12M0 20h12l6 10m4 0 6-10h12M12 10v10m16-10v10" />
+      </svg>
+      <Wifi className="pass-wifi" />
+      <BrandIcon platform={product.platform} className="pass-mark" />
+      <strong>{product.displayName}</strong>
+    </div>
+  );
+}
+
+export function ProductCard({ product }: { product: CardProduct }) {
+  const instructions = useId();
+  const solid = useRef<HTMLDivElement>(null);
+  const angle = useRef({ ...initial });
+  const drag = useRef<Drag | null>(null);
+  const frame = useRef(0);
+  const [status, setStatus] = useState("正面");
+
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+
+  // Only the solid rotates. Its stationary hit area still works exactly edge-on.
+  function paint(x: number, y: number) {
+    angle.current = { x, y };
+    const node = solid.current;
+    if (!node) return;
+    node.style.setProperty("--pose", `rotateX(${x}deg) rotateY(${y}deg) rotateZ(-8deg)`);
+    // Cull the far face explicitly when the browser flattens preserve-3d layers.
+    node.toggleAttribute("data-back", faceNormal(x, y) < 0);
+    node.style.setProperty("--glint", `${48 + 44 * Math.sin(y * radians)}%`);
+    node.style.setProperty("--light", `${48 - 45 * Math.sin(x * radians)}%`);
+  }
+
+  function describe() {
+    const { x, y } = angle.current;
+    const normal = faceNormal(x, y);
+    setStatus(Math.abs(normal) < 0.12 ? "侧面" : normal > 0 ? "正面" : "背面");
+  }
+
+  function turnTo(x: number, y: number) {
+    cancelAnimationFrame(frame.current);
+    const start = performance.now();
+    const from = angle.current;
+    function step(now: number) {
+      const progress = reduced() ? 1 : Math.min(1, Math.max(0, now - start) / 330);
+      const ease = 1 - (1 - progress) ** 3;
+      paint(from.x + shortest(x - from.x) * ease, from.y + shortest(y - from.y) * ease);
+      if (progress < 1) frame.current = requestAnimationFrame(step);
+      else {
+        paint(x, y);
+        describe();
+      }
+    }
+    step(start);
+  }
+
+  function begin(e: PointerEvent<HTMLDivElement>) {
+    if (!e.isPrimary || e.button !== 0 || drag.current) return;
+    cancelAnimationFrame(frame.current);
+    e.currentTarget.dataset.touched = "true";
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = {
+      id: e.pointerId, left: e.clientX, top: e.clientY, time: e.timeStamp, vx: 0, vy: 0,
+      scale: 240 / e.currentTarget.clientWidth,
+    };
+    setStatus("旋转中");
+  }
+
+  function move(e: PointerEvent<HTMLDivElement>) {
+    const d = drag.current;
+    if (!d || e.pointerId !== d.id) return;
+    const dt = Math.max(8, e.timeStamp - d.time);
+    const dx = -(e.clientY - d.top) * d.scale;
+    const dy = (e.clientX - d.left) * d.scale;
+    d.vx = d.vx * 0.45 + dx / dt * 0.55;
+    d.vy = d.vy * 0.45 + dy / dt * 0.55;
+    d.time = e.timeStamp;
+    d.left = e.clientX;
+    d.top = e.clientY;
+    paint(angle.current.x + dx, angle.current.y + dy);
+  }
+
+  function finish(e: PointerEvent<HTMLDivElement>) {
+    const d = drag.current;
+    if (!d || e.pointerId !== d.id) return;
+    drag.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    const { vx, vy } = d;
+    const speed = Math.hypot(vx, vy);
+    if (e.type !== "pointerup" || reduced() || e.timeStamp - d.time > 85 || speed < 0.02) {
+      describe();
+      return;
+    }
+    // Integrate a damped velocity in elapsed time, capping travel even on a fast flick.
+    const start = performance.now();
+    const from = angle.current;
+    const gain = Math.min(1, 0.46 / speed);
+    function coast(now: number) {
+      const elapsed = Math.max(0, now - start);
+      const distance = gain * 150 * (1 - Math.exp(-elapsed / 150));
+      paint(from.x + vx * distance, from.y + vy * distance);
+      if (elapsed < 720 && !reduced()) frame.current = requestAnimationFrame(coast);
+      else describe();
+    }
+    frame.current = requestAnimationFrame(coast);
+  }
+
+  function keyboard(e: KeyboardEvent<HTMLDivElement>) {
+    if (drag.current) return;
+    e.currentTarget.dataset.touched = "true";
+    const { x, y } = angle.current;
+    switch (e.key) {
+      case "ArrowLeft": turnTo(x, y - 30); break;
+      case "ArrowRight": turnTo(x, y + 30); break;
+      case "ArrowUp": turnTo(x + 30, y); break;
+      case "ArrowDown": turnTo(x - 30, y); break;
+      case "Enter":
+      case " ": turnTo(0, faceNormal(x, y) > 0 ? 180 : 0); break;
+      case "Home": turnTo(initial.x, initial.y); break;
+      default: return;
+    }
+    e.preventDefault();
+  }
+
+  return (
+    <div className="pass-view" data-platform={product.platform}>
+      <div
+        className="pass-grip" tabIndex={0} role="group" aria-label={`${product.displayName} 三维商品卡`}
+        aria-describedby={instructions} onKeyDown={keyboard}
+        onPointerDown={begin} onPointerMove={move} onPointerUp={finish}
+        onPointerCancel={finish} onLostPointerCapture={finish}
+      >
+        <div className="pass-solid" ref={solid} aria-hidden="true">
+          <CardFace product={product} />
+          {[-3, -2, -1, 0, 1, 2, 3].map((z) => (
+            <i key={z} className="pass-layer" style={{ transform: `var(--pose) translateZ(${z}px)` }} />
+          ))}
+          <i className="pass-edge edge-left" /><i className="pass-edge edge-right" />
+          <i className="pass-edge edge-top" /><i className="pass-edge edge-bottom" />
+          <div className="pass-face pass-back">
+            <strong>{product.displayName}</strong>
+            <div><span>有货最低价</span><b>{formatCurrency(product.lowestPrice, product.currency)}</b></div>
+            <div>有货 {product.inStockCount}　渠道 {product.offerCount}</div>
+            <small suppressHydrationWarning>最近更新　{formatRelativeTime(product.latestSeenAt)}</small>
+          </div>
         </div>
+        <span className="sr-only" id={instructions}>
+          拖动或按方向键旋转，回车翻面，Home 键复位。{product.productType}，
+          有货最低价 {formatCurrency(product.lowestPrice, product.currency)}，有货 {product.inStockCount}，
+          共 {product.offerCount} 个渠道。最近更新 <span suppressHydrationWarning>{formatRelativeTime(product.latestSeenAt)}</span>。
+        </span>
+        <span className="sr-only" role="status">{status}</span>
+      </div>
+      <div className="pass-tools">
+        <span><Move3d size={16} />{status === "旋转中" ? status : "拖动旋转"}</span>
+        <button type="button" onClick={() => turnTo(initial.x, initial.y)} aria-label="恢复初始视角">
+          <RotateCcw size={14} />复位
+        </button>
       </div>
     </div>
   );

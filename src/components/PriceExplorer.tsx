@@ -1,24 +1,14 @@
 "use client";
 
 import {
-  ArrowUpDown,
-  CheckCircle2,
-  ChevronRight,
-  Database,
-  ExternalLink,
-  Filter,
-  LayoutGrid,
-  Layers3,
-  PackageCheck,
-  Plus,
-  Search,
-  Store,
-  Table2,
+  ArrowUpDown, ArrowUpRight, CheckCircle2, ChevronDown, CircleOff, Clock3, Database,
+  Layers3, LayoutGrid, List, Package, Plus, Search, SlidersHorizontal, Store, Table2, X,
 } from "lucide-react";
+import { InteractiveProductShowcase } from "./InteractiveProductShowcase";
+import "./explorer.css";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { sourceLabel, sourceSecondaryLabel } from "@/components/offerLabels";
 import { AppLogo } from "@/components/AppLogo";
 import { BrandIcon } from "@/components/BrandIcon";
@@ -86,7 +76,6 @@ export function PriceExplorer({
   data: ExplorerData;
   initialState?: ExplorerInitialState;
 }) {
-  const router = useRouter();
   const [filtersRestored, setFiltersRestored] = useState(false);
   const [query, setQuery] = useState(initialState.query ?? "");
   const [platform, setPlatform] = useState(initialState.platform ?? "全部");
@@ -96,7 +85,7 @@ export function PriceExplorer({
   const [minPrice, setMinPrice] = useState(initialState.minPrice ?? "");
   const [maxPrice, setMaxPrice] = useState(initialState.maxPrice ?? "");
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [viewMode, setViewMode] = useState<ViewMode>(initialState.viewMode ?? "table");
+  const [viewMode, setViewMode] = useState<ViewMode>(initialState.viewMode ?? "cards");
   const [scopeMode, setScopeMode] = useState<ScopeMode>(initialState.scopeMode ?? "products");
   const [offerResponse, setOfferResponse] = useState<OfferListResponse | null>(null);
   const [offersLoading, setOffersLoading] = useState(false);
@@ -114,7 +103,7 @@ export function PriceExplorer({
       setSort(nextState.sort ?? "available_price");
       setMinPrice(nextState.minPrice ?? "");
       setMaxPrice(nextState.maxPrice ?? "");
-      setViewMode(nextState.viewMode ?? "table");
+      setViewMode(nextState.viewMode ?? "cards");
       setScopeMode(nextState.scopeMode ?? "products");
       setFiltersRestored(true);
     });
@@ -173,8 +162,8 @@ export function PriceExplorer({
   const totalAvailable = data.products.reduce((sum, product) => sum + product.inStockCount, 0);
   const totalOutOfStock = data.products.reduce((sum, product) => sum + product.outOfStockCount, 0);
   const showingOffers = scopeMode === "offers";
-  const title = buildTitle(platform, productType, showingOffers);
   const activeFilters = buildActiveFilters({ platform, productType, stock, minPrice, maxPrice });
+  if (query.trim()) activeFilters.unshift(query.trim());
   const platformOffers = offerResponse?.rows ?? [];
   const resultCount = showingOffers ? offerResponse?.total ?? 0 : products.length;
   const explorerQueryString = useMemo(
@@ -197,11 +186,14 @@ export function PriceExplorer({
     // Do not overwrite the return URL with defaults before the filters are restored.
     if (!filtersRestored || window.location.pathname !== "/") return;
 
-    const nextUrl = explorerQueryString ? `/?${explorerQueryString}` : "/";
+    const next = new URLSearchParams(window.location.search);
+    for (const key of ["q", "platform", "type", "stock", "sort", "min", "max", "view", "scope"]) next.delete(key);
+    new URLSearchParams(explorerQueryString).forEach((value, key) => next.set(key, value));
+    const nextUrl = next.size ? `/?${next}` : "/";
     const currentUrl = `${window.location.pathname}${window.location.search}`;
 
     if (currentUrl !== nextUrl) {
-      window.history.replaceState(null, "", nextUrl);
+      window.history.replaceState(null, "", nextUrl + window.location.hash);
     }
   }, [explorerQueryString, filtersRestored]);
 
@@ -236,787 +228,261 @@ export function PriceExplorer({
     return () => controller.abort();
   }, [explorerQueryString, showingOffers]);
 
+  function resetFilters() {
+    setQuery("");
+    setPlatform("全部");
+    setProductType("全部");
+    setStock("all");
+    setSort("available_price");
+    setMinPrice("");
+    setMaxPrice("");
+  }
+
+  const hrefFor = (slug: string) => productDetailHref(slug, explorerQueryString);
+
   return (
-    <div className="min-h-screen bg-[#f9f9f9] text-[#2d3435]">
-      <header className="sticky top-0 z-30 bg-[#f9f9f9]/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1500px] items-center justify-between gap-5 px-5 py-4 sm:px-8">
-          <Link href="/" aria-label="可乐AI比价 首页" className="shrink-0">
-            <AppLogo />
-          </Link>
-          <div className="flex items-center gap-3">
-            <div className="hidden items-center gap-3 lg:flex">
-              <Metric label="标准商品" value={data.products.length.toString()} icon={<PackageCheck size={15} />} />
-              <Metric label="有货报价" value={data.offerTotal.toString()} icon={<Database size={15} />} />
-              <Metric label="有货" value={totalAvailable.toString()} icon={<CheckCircle2 size={15} />} />
-              <Metric label="缺货" value={totalOutOfStock.toString()} icon={<Store size={15} />} />
-            </div>
+    <div className="explorer">
+      <header className="explorer-nav">
+        <div className="explorer-width">
+          <Link href="/" aria-label="可乐AI比价 首页"><AppLogo /></Link>
+          <div className="explorer-links">
             <FeedbackLink compact />
+            <button onClick={() => window.dispatchEvent(new Event("open-submission-floater"))}>
+              <Plus size={17} />提交渠道
+            </button>
           </div>
         </div>
       </header>
 
-      <section className="sticky top-[72px] z-20 hidden bg-[#f2f4f4]/90 px-5 py-5 backdrop-blur-xl sm:px-8 md:block">
-        <div className="mx-auto max-w-[1500px]">
-          <div className="flex gap-3 overflow-x-auto pb-1">
+      <main className="explorer-width">
+        <InteractiveProductShowcase products={data.products} hrefFor={hrefFor}>
+          <div className="hero-copy">
+            <div className="explorer-updated">
+              <span />{!data.configured && "内置演示数据 · "}最近更新 <RelativeTime value={data.generatedAt} />
+            </div>
+            <h1>AI 订阅，一站比价</h1>
+            <p>汇集多平台渠道报价，快速找到有货最低价。</p>
+            <form className="explorer-search" role="search" onSubmit={(event) => {
+              event.preventDefault();
+              document.getElementById("catalog")?.scrollIntoView();
+            }}>
+              <Search size={21} />
+              <input aria-label="搜索商品、平台或渠道" type="search" placeholder="搜索商品、平台或渠道"
+                value={query} onChange={(event) => setQuery(event.target.value)} />
+              <button type="submit">搜索</button>
+            </form>
+          </div>
+        </InteractiveProductShowcase>
+
+        <dl className="explorer-stats" aria-label="全站报价统计">
+          <div><dt><Package />标准商品</dt><dd>{number(data.products.length)}</dd></div>
+          <div><dt><Database />报价总数</dt><dd>{number(data.offerTotal + totalOutOfStock)}</dd></div>
+          <div><dt><CheckCircle2 />有货</dt><dd>{number(totalAvailable)}</dd></div>
+          <div><dt><CircleOff />缺货</dt><dd>{number(totalOutOfStock)}</dd></div>
+        </dl>
+
+        <section id="catalog" aria-label="商品比价">
+          <nav className="catalog-platforms" aria-label="按平台筛选">
             {["全部", ...platformOptions].map((item) => (
-              <TabPill
-                key={item}
-                active={platform === item}
-                icon={platformIcon(item)}
-                label={item}
-                onClick={() => setPlatform(item)}
-              />
+              <button key={item} aria-pressed={platform === item}
+                onClick={(event) => {
+                  setPlatform(item);
+                  event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                }}>
+                {item === "全部" ? <Layers3 size={17} /> : <PlatformMark platform={item} />}{item}
+              </button>
             ))}
-          </div>
-        </div>
-      </section>
+          </nav>
 
-      <main className="mx-auto max-w-[1500px] px-5 py-10 sm:px-8 lg:py-12">
-        {!data.configured ? (
-          <div className="mb-8 rounded-lg bg-[#fff7e8] px-5 py-4 text-sm text-[#6a4b16] shadow-[0_18px_50px_rgba(45,52,53,0.04)]">
-            当前使用内置演示数据。配置 Supabase 后，可在后台维护渠道并保存真实采集结果。
+          <div className="catalog-toolbar">
+            <div className="catalog-scope">
+              <button aria-pressed={!showingOffers} onClick={() => setScopeMode("products")}>标准商品</button>
+              <button aria-pressed={showingOffers} onClick={() => setScopeMode("offers")}>全部报价</button>
+              <span role="status">{showingOffers && offersLoading ? "加载中" : `共 ${number(resultCount)} ${showingOffers ? "条" : "个"}`}</span>
+            </div>
+            <div className="catalog-controls">
+              <button aria-expanded={filtersOpen} aria-controls="catalog-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+                <SlidersHorizontal size={16} />筛选{activeFilters.length > 0 && <b>{activeFilters.length}</b>}
+              </button>
+              <label>
+                <ArrowUpDown size={15} />
+                <select aria-label="排序方式" value={sort} onChange={(e) => setSort(e.target.value as SortMode)}>
+                  <option value="available_price">有货优先</option>
+                  <option value="price">价格升序</option>
+                  <option value="updated">最近更新</option>
+                  <option value="channels">{showingOffers ? "渠道名称" : "渠道数量"}</option>
+                </select>
+                <ChevronDown size={14} />
+              </label>
+              {!showingOffers && (
+                <div role="group" aria-label="展示方式">
+                  <button aria-pressed={viewMode === "cards"} aria-label="卡片" title="卡片" onClick={() => setViewMode("cards")}><LayoutGrid size={17} /></button>
+                  <button aria-pressed={viewMode === "table"} aria-label="表格" title="表格" onClick={() => setViewMode("table")}><Table2 size={17} /></button>
+                </div>
+              )}
+            </div>
           </div>
-        ) : null}
+          {activeFilters.length > 0 && (
+            <div className="catalog-active">
+              {activeFilters.map((label, index) => <span key={index}>{label}</span>)}
+              <button onClick={resetFilters}><X size={14} />清空筛选</button>
+            </div>
+          )}
 
-        <div className="mb-9 space-y-5">
-          <div>
-            <h1 className="font-serif text-3xl font-semibold tracking-normal text-[#202829] md:text-4xl">
-              {title}
-            </h1>
-            <div className="mt-4 flex flex-wrap items-center gap-3 text-[0.72rem] font-medium text-[#5a6061]">
-              <span>
-                最近更新：<RelativeTime value={data.generatedAt} />
-              </span>
-              <span className="h-1 w-1 rounded-full bg-[#adb3b4]" />
-              <span>{resultCount} {showingOffers ? "条报价" : "个商品"}</span>
-              <span className="h-1 w-1 rounded-full bg-[#adb3b4]" />
-              <span>最低价只统计有货报价，缺货渠道收在商品页「缺货」折叠区</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new Event("open-submission-floater"))}
-              className="mt-4 inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#2d3435] px-4 text-sm font-semibold text-[#f8f8f8] shadow-[0_14px_40px_rgba(45,52,53,0.16)] md:hidden"
-            >
-              <Plus size={16} />
-              提交渠道
-            </button>
-          </div>
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-            <label className="flex h-11 min-w-0 items-center gap-2 rounded-full bg-white px-4 shadow-[0_16px_45px_rgba(45,52,53,0.05)] ring-1 ring-[#adb3b4]/15 sm:w-[360px]">
-              <Search size={16} className="shrink-0 text-[#5a6061]" />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="搜索 ChatGPT、Gemini、邮箱"
-                className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#9aa2a3]"
-              />
-            </label>
-            <button
-              type="button"
-              onClick={() => setFiltersOpen((value) => !value)}
-              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#e4e9ea] px-5 text-sm font-semibold text-[#2d3435] transition hover:bg-[#dde4e5]"
-            >
-              <Filter size={17} />
-              筛选{activeFilters.length ? ` ${activeFilters.length}` : ""}
-            </button>
-            <div className="inline-flex h-11 shrink-0 items-center rounded-full bg-[#e4e9ea] p-1 md:hidden">
-              <ViewToggleButton
-                active={scopeMode === "products"}
-                icon={<PackageCheck size={16} />}
-                label="标准"
-                onClick={() => setScopeMode("products")}
-              />
-              <ViewToggleButton
-                active={scopeMode === "offers"}
-                icon={<Database size={16} />}
-                label="报价"
-                onClick={() => setScopeMode("offers")}
-              />
-            </div>
-            <div className="hidden h-11 shrink-0 items-center rounded-full bg-[#e4e9ea] p-1 md:inline-flex">
-              <ViewToggleButton
-                active={scopeMode === "products"}
-                icon={<PackageCheck size={16} />}
-                label="标准商品"
-                onClick={() => setScopeMode("products")}
-              />
-              <ViewToggleButton
-                active={scopeMode === "offers"}
-                icon={<Database size={16} />}
-                label="全部报价"
-                onClick={() => setScopeMode("offers")}
-              />
-            </div>
-            {scopeMode === "products" ? (
-              <div className="hidden h-11 shrink-0 items-center rounded-full bg-[#edf0f1] p-1 md:inline-flex">
-                <ViewToggleButton
-                  active={viewMode === "cards"}
-                  icon={<LayoutGrid size={16} />}
-                  label="卡片"
-                  onClick={() => setViewMode("cards")}
-                />
-                <ViewToggleButton
-                  active={viewMode === "table"}
-                  icon={<Table2 size={16} />}
-                  label="表格"
-                  onClick={() => setViewMode("table")}
-                />
-              </div>
-            ) : null}
-            <label className="inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-[#e4e9ea] px-5 text-sm font-semibold text-[#2d3435]">
-              <ArrowUpDown size={17} />
-              <select
-                value={sort}
-                onChange={(event) => setSort(event.target.value as SortMode)}
-                className="bg-transparent text-sm outline-none"
-              >
-                <option value="available_price">有货 + 低价</option>
-                <option value="price">价格从低到高</option>
-                <option value="updated">最近更新</option>
-                <option value="channels">{showingOffers ? "渠道名称" : "渠道数量"}</option>
+          <div className="catalog-filters" id="catalog-filters" hidden={!filtersOpen}>
+            <label>商品类型
+              <select value={productType} onChange={(e) => setProductType(e.target.value)}>
+                {["全部", ...productTypeOptions].map((item) => <option key={item} value={item}>{productTypeLabels[item] || item}</option>)}
               </select>
             </label>
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new Event("open-submission-floater"))}
-              className="hidden h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#2d3435] px-5 text-sm font-semibold text-[#f8f8f8] transition hover:bg-[#1f2526] md:inline-flex"
-            >
-              <Plus size={16} />
-              提交渠道
-            </button>
+            <label>库存
+              <select value={stock} onChange={(e) => setStock(e.target.value)}>
+                <option value="all">全部库存</option>
+                <option value="available">有货</option>
+                <option value="out_of_stock">含缺货渠道</option>
+              </select>
+            </label>
+            <label>最低价<input type="number" min="0" step="any" inputMode="decimal" placeholder="¥ 不限" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} /></label>
+            <label>最高价<input type="number" min="0" step="any" inputMode="decimal" placeholder="¥ 不限" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} /></label>
+            <button onClick={resetFilters}>重置筛选</button>
           </div>
-          {activeFilters.length ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {activeFilters.map((filter) => (
-                <span
-                  key={filter}
-                  className="rounded-full bg-[#e4e9ea] px-3 py-1 text-xs font-medium text-[#2d3435]"
-                >
-                  {filter}
-                </span>
-              ))}
-            </div>
-          ) : null}
-        </div>
 
-        {filtersOpen ? (
-          <div className="mb-8 grid gap-3 rounded-lg bg-[#f2f4f4] p-4 shadow-[0_18px_50px_rgba(45,52,53,0.04)] sm:grid-cols-2 lg:grid-cols-4">
-            <div className="sm:col-span-2 md:hidden">
-              <FilterSelect
-                label="平台"
-                value={platform}
-                onChange={setPlatform}
-                options={["全部", ...platformOptions]}
-              />
+          {showingOffers ? (
+            offersLoading ? <EmptyState text="正在加载报价" /> :
+            offersError ? <EmptyState text={offersError} /> :
+            platformOffers.length ? (
+              <>
+                {offerResponse?.limited && (
+                  <p className="catalog-note">共 {offerResponse.total} 条报价，先展示前 {platformOffers.length} 条。可继续缩小筛选范围。</p>
+                )}
+                <PlatformOfferTable rows={platformOffers} />
+              </>
+            ) : <EmptyState text="没有符合条件的报价，请放宽筛选条件。" />
+          ) : !products.length ? (
+            <EmptyState text="没有符合条件的商品，请放宽筛选条件。" />
+          ) : viewMode === "cards" ? (
+            <div className="catalog-grid">
+              {products.map((product) => <Listing key={product.id} product={product} href={hrefFor(product.slug)} />)}
             </div>
-            <div className="sm:col-span-2 lg:col-span-1">
-              <FilterSelect
-                label="商品类型"
-                value={productType}
-                onChange={setProductType}
-                options={["全部", ...productTypeOptions].map((item) => [item, productTypeLabels[item] || item] as [string, string])}
-              />
-            </div>
-            <FilterSelect
-              label="库存"
-              value={stock}
-              onChange={setStock}
-              options={[
-                ["all", "全部库存"],
-                ["available", "有货"],
-                ["out_of_stock", "含缺货渠道"],
-              ]}
-            />
-            <PriceInput label="最低价" value={minPrice} onChange={setMinPrice} />
-            <PriceInput label="最高价" value={maxPrice} onChange={setMaxPrice} />
-            <button
-              type="button"
-              onClick={() => {
-                setQuery("");
-                setPlatform("全部");
-                setProductType("全部");
-                setStock("all");
-                setSort("available_price");
-                setMinPrice("");
-                setMaxPrice("");
-                setViewMode("table");
-                setScopeMode("products");
-              }}
-              className="h-12 self-end rounded-full bg-white px-4 text-sm font-semibold text-[#2d3435] shadow-[0_12px_35px_rgba(45,52,53,0.04)] ring-1 ring-[#adb3b4]/15 transition hover:bg-[#dde4e5]"
-            >
-              重置筛选
-            </button>
-          </div>
-        ) : null}
-
-        {showingOffers ? (
-          offersLoading ? (
-            <EmptyState text="正在加载报价" />
-          ) : offersError ? (
-            <EmptyState text={offersError} />
-          ) : platformOffers.length ? (
-            <>
-              {offerResponse?.limited ? (
-                <div className="mb-4 rounded-lg bg-[#fff7e8] px-4 py-3 text-sm text-[#6a4b16]">
-                  当前筛选命中 {offerResponse.total} 条报价，先展示前 {platformOffers.length} 条。可继续缩小筛选范围。
-                </div>
-              ) : null}
-              <PlatformOfferTable rows={platformOffers} />
-            </>
-          ) : (
-            <EmptyState text="没有符合条件的报价" />
-          )
-        ) : products.length ? (
-          <>
-            <div
-              className={`grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3 ${
-                viewMode === "table" ? "md:hidden" : ""
-              }`}
-            >
-              {products.map((product) => (
-              <ProductCard key={product.id} product={product} returnQuery={explorerQueryString} onIntent={router.prefetch} />
-              ))}
-            </div>
-            {viewMode === "table" ? (
-              <div className="hidden md:block">
-                <ProductTable products={products} returnQuery={explorerQueryString} onIntent={router.prefetch} />
-              </div>
-            ) : null}
-          </>
-        ) : (
-          <EmptyState text="没有符合条件的商品" />
-        )}
+          ) : <ProductTable products={products} hrefFor={hrefFor} />}
+        </section>
       </main>
-
-      <footer className="px-5 py-8 text-center text-xs leading-6 text-[#5a6061] sm:px-8">
-        价格仅供参考，实际价格、库存和售后规则以原平台为准。本工具不构成购买建议。
+      <footer className="explorer-width">
+        最低价只统计有货报价，缺货渠道可在商品页展开查看。价格、库存和售后规则以原平台为准。
       </footer>
     </div>
   );
 }
 
-function ProductTable({
-  products,
-  returnQuery,
-  onIntent,
-}: {
-  products: ExplorerProductSummary[];
-  returnQuery: string;
-  onIntent: (href: string) => void;
-}) {
-  return (
-    <div className="overflow-hidden rounded-lg bg-white shadow-[0_20px_55px_rgba(45,52,53,0.045)] ring-1 ring-[#adb3b4]/15">
-      <div className="overflow-x-auto">
-        <table className="min-w-[1040px] w-full border-collapse text-left text-sm">
-          <thead className="bg-[#f2f4f4] text-[0.68rem] font-semibold text-[#5a6061]">
-            <tr>
-              <TableHead>标准商品</TableHead>
-              <TableHead>平台</TableHead>
-              <TableHead>类型</TableHead>
-              <TableHead>最低价</TableHead>
-              <TableHead>库存</TableHead>
-              <TableHead>渠道</TableHead>
-              <TableHead>最低渠道</TableHead>
-              <TableHead>最近更新</TableHead>
-              <TableHead>操作</TableHead>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#edf0f1]">
-            {products.map((product) => {
-              const previewOffer = product.lowestOffer;
-              const isAvailable = product.inStockCount > 0;
-              const productHref = productDetailHref(product.slug, returnQuery);
+const number = (value: number) => value.toLocaleString("zh-CN");
 
-              return (
-                <tr key={product.id} className="transition hover:bg-[#f7f9f9]">
-                  <td className="max-w-[310px] px-5 py-4">
-                    <Link
-                      href={productHref}
-                      onMouseEnter={() => onIntent(productHref)}
-                      onFocus={() => onIntent(productHref)}
-                      className="group flex min-w-0 items-center gap-3"
-                    >
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f2f4f4] text-[#5e5e5e]">
-                        {platformIcon(product.platform)}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block truncate font-semibold text-[#202829] group-hover:text-[#5e5e5e]">
-                          {product.displayName}
-                        </span>
-                        <span className="mt-1 block truncate text-xs text-[#5a6061]">{product.spec}</span>
-                      </span>
-                    </Link>
-                  </td>
-                  <td className="px-5 py-4 text-[#2d3435]">{product.platform}</td>
-                  <td className="px-5 py-4 text-[#5a6061]">
-                    {productTypeLabels[product.productType] || product.productType}
-                  </td>
-                  <td className="px-5 py-4">
-                    <div className="flex flex-col gap-1">
-                      <span className="text-lg font-bold text-[#202829]">
-                        {formatCurrency(product.lowestPrice, previewOffer?.currency)}
-                      </span>
-                      <span className={`w-fit rounded-full px-2 py-0.5 text-[0.65rem] font-semibold ${tableStatusClass(isAvailable)}`}>
-                        {isAvailable ? "有货" : "缺货"}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-5 py-4">
-                    <div className="flex items-center gap-2">
-                      <CountBadge tone="good">有货 {product.inStockCount}</CountBadge>
-                      <CountBadge tone="danger">缺货 {product.outOfStockCount}</CountBadge>
-                    </div>
-                  </td>
-                  <td className="px-5 py-4 text-[#2d3435]">{product.offerCount}</td>
-                  <td className="max-w-[190px] px-5 py-4">
-                    <span className="block truncate font-medium text-[#202829]">
-                      {previewOffer ? sourceLabel(previewOffer) : "未记录"}
-                    </span>
-                    <span className="mt-1 block truncate text-xs text-[#5a6061]">
-                      {previewOffer?.sourceTitle || "暂无原始商品名"}
-                    </span>
-                  </td>
-                  <td className="px-5 py-4 text-[#5a6061]">
-                    <RelativeTime value={product.latestSeenAt} />
-                  </td>
-                  <td className="px-5 py-4">
-                    <Link
-                      href={productHref}
-                      onMouseEnter={() => onIntent(productHref)}
-                      onFocus={() => onIntent(productHref)}
-                      className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-[#2d3435] px-3 text-xs font-semibold text-[#f8f8f8] transition hover:bg-[#1f2526]"
-                    >
-                      查看
-                      <ChevronRight size={14} />
-                    </Link>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+function RelativeTime({ value }: { value: string | null | undefined }) {
+  return <time suppressHydrationWarning dateTime={value ?? undefined} title={value ?? undefined}>{formatRelativeTime(value)}</time>;
+}
+
+function PlatformMark({ platform }: { platform: string }) {
+  return <span className="platform-mark" data-brand={platform}><BrandIcon platform={platform} /></span>;
+}
+
+function EmptyState({ text }: { text: string }) {
+  return <div className="catalog-empty" role="status"><List size={22} />{text}</div>;
+}
+
+function Stock({ available }: { available: boolean }) {
+  return <span className={`catalog-stock ${available ? "ready" : "sold"}`}>{available ? "有货" : "缺货"}</span>;
+}
+
+// Prefetch on intent without downloading every detail route in the grid.
+function ProductLink({ href, children, label }: { href: string; children: ReactNode; label?: string }) {
+  const router = useRouter();
+  const prepare = () => router.prefetch(href);
+  return (
+    <Link href={href} prefetch={false} onMouseEnter={prepare} onFocus={prepare} aria-label={label}>
+      {children}
+    </Link>
+  );
+}
+
+function Listing({ product, href }: { product: ExplorerProductSummary; href: string }) {
+  const offer = product.lowestOffer;
+  const flags = offer ? collectOfferFlags(offer) : [];
+  return (
+    <article className="listing" data-brand={product.platform}>
+      <div className="listing-name">
+        <PlatformMark platform={product.platform} />
+        <div><h2><ProductLink href={href}>{product.displayName}</ProductLink></h2><small>{product.platform} · {productTypeLabels[product.productType] || product.productType}</small></div>
+        <Stock available={product.inStockCount > 0} />
       </div>
+      <p className="listing-summary">{product.summary}</p>
+      <div className="listing-price">
+        <div>有货最低价<strong>{formatCurrency(product.lowestPrice, offer?.currency)}</strong></div>
+        <ProductLink href={href} label={`查看${product.displayName}报价`}>查看报价 <ArrowUpRight size={16} /></ProductLink>
+      </div>
+      <div className="listing-counts">
+        <span>有货 <b>{number(product.inStockCount)}</b></span>
+        <span>缺货 <b>{number(product.outOfStockCount)}</b></span>
+        <span>渠道 <b>{number(product.offerCount)}</b></span>
+      </div>
+      {offer && (
+        <div className="listing-source">
+          <span><Store size={14} />{sourceLabel(offer)} {flags.join(" ")}</span>
+          <p title={offer.sourceTitle}>{offer.sourceTitle}</p>
+        </div>
+      )}
+      <div className="listing-time"><Clock3 size={13} />更新于 <RelativeTime value={product.latestSeenAt} /></div>
+    </article>
+  );
+}
+
+function ProductTable({ products, hrefFor }: { products: ExplorerProductSummary[]; hrefFor: (slug: string) => string }) {
+  return (
+    <div className="catalog-table" role="region" aria-label="商品报价表，可横向滚动" tabIndex={0}>
+      <table>
+        <thead><tr>{["标准商品", "平台", "类型", "最低价", "库存", "渠道", "最低渠道", "最近更新", "操作"].map((key) => <th scope="col" key={key}>{key}</th>)}</tr></thead>
+        <tbody>{products.map((product) => {
+          const offer = product.lowestOffer;
+          const href = hrefFor(product.slug);
+          return (
+            <tr key={product.id}>
+              <td><ProductLink href={href}><PlatformMark platform={product.platform} />{product.displayName}</ProductLink><small>{product.spec}</small></td>
+              <td>{product.platform}</td>
+              <td>{productTypeLabels[product.productType] || product.productType}</td>
+              <td><strong>{formatCurrency(product.lowestPrice, offer?.currency)}</strong><Stock available={product.inStockCount > 0} /></td>
+              <td>有货 {product.inStockCount}<small>缺货 {product.outOfStockCount}</small></td>
+              <td>{product.offerCount}</td>
+              <td>{offer ? sourceLabel(offer) : "未记录"}<small>{offer?.sourceTitle || "暂无原始商品名"}</small></td>
+              <td><RelativeTime value={product.latestSeenAt} /></td>
+              <td><ProductLink href={href} label={`查看${product.displayName}报价`}>查看 <ArrowUpRight size={15} /></ProductLink></td>
+            </tr>
+          );
+        })}</tbody>
+      </table>
     </div>
   );
 }
 
 function PlatformOfferTable({ rows }: { rows: PlatformOfferRow[] }) {
   return (
-    <>
-      <div className="hidden overflow-hidden rounded-lg bg-white shadow-[0_20px_55px_rgba(45,52,53,0.045)] ring-1 ring-[#adb3b4]/15 md:block">
-        <div className="overflow-x-auto">
-          <table className="min-w-[1120px] w-full border-collapse text-left text-sm">
-            <thead className="bg-[#f2f4f4] text-[0.68rem] font-semibold text-[#5a6061]">
-              <tr>
-                <TableHead>状态</TableHead>
-                <TableHead>平台</TableHead>
-                <TableHead>渠道</TableHead>
-                <TableHead>原始商品名</TableHead>
-                <TableHead>价格</TableHead>
-                <TableHead>最近确认</TableHead>
-                <TableHead>操作</TableHead>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#edf0f1]">
-              {rows.map(({ offer, product }) => {
-                const available = isAvailable(offer);
-
-                return (
-                  <tr key={offer.id} className={`transition hover:bg-[#f7f9f9] ${available ? "" : "bg-[#fbf7f6]"}`}>
-                    <td className="px-5 py-4">
-                      <OfferStatusBadge available={available} />
-                    </td>
-                    <td className="max-w-[190px] px-5 py-4">
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f2f4f4] text-[#5a6061]">
-                          {platformIcon(product.platform)}
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block truncate font-semibold text-[#202829]">{product.platform}</span>
-                          <span className="mt-1 block truncate text-xs text-[#5a6061]">
-                            {product.displayName}
-                          </span>
-                        </span>
-                      </span>
-                    </td>
-                    <td className="max-w-[220px] px-5 py-4">
-                      <span className="block truncate font-semibold text-[#202829]">{sourceLabel(offer)}</span>
-                      {sourceSecondaryLabel(offer) ? (
-                        <span className="mt-1 block truncate text-xs text-[#5a6061]">{sourceSecondaryLabel(offer)}</span>
-                      ) : null}
-                    </td>
-                    <td className="max-w-[460px] px-5 py-4">
-                      <span className="block truncate text-[#2d3435]">{offer.sourceTitle}</span>
-                    </td>
-                    <td className="px-5 py-4">
-                      <span className={`text-lg font-bold ${available ? "text-[#202829]" : "text-[#9b3328]"}`}>
-                        {formatCurrency(offer.price, offer.currency)}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4 text-[#5a6061]">
-                      <RelativeTime value={offerTimestamp(offer)} />
-                    </td>
-                    <td className="px-5 py-4">
-                      <OfferAction offer={offer} available={available} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <div className="grid gap-3 md:hidden">
-        {rows.map(({ offer, product }) => (
-          <PlatformOfferCard key={offer.id} offer={offer} product={product} />
-        ))}
-      </div>
-    </>
-  );
-}
-
-function PlatformOfferCard({ offer, product }: { offer: RawOffer; product: CanonicalProduct }) {
-  const available = isAvailable(offer);
-
-  return (
-    <article className={`rounded-lg p-4 shadow-[0_16px_45px_rgba(45,52,53,0.04)] ring-1 ${available ? "bg-white ring-[#adb3b4]/15" : "bg-[#fbf7f6] ring-[#ead8d5]"}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="mb-2 flex items-center gap-2 text-xs font-medium text-[#5a6061]">
-            {platformIcon(product.platform)}
-            <span className="truncate">{product.platform} · {product.displayName}</span>
-          </div>
-          <p className="truncate font-semibold text-[#202829]">{sourceLabel(offer)}</p>
-          <p className="mt-1 line-clamp-2 text-sm leading-6 text-[#5a6061]">{offer.sourceTitle}</p>
-        </div>
-        <OfferStatusBadge available={available} />
-      </div>
-      <div className="mt-4 flex items-end justify-between gap-4">
-        <div>
-          <p className={`text-2xl font-bold tracking-normal ${available ? "text-[#202829]" : "text-[#9b3328]"}`}>
-            {formatCurrency(offer.price, offer.currency)}
-          </p>
-          <p className="mt-1 text-xs text-[#5a6061]">
-            <RelativeTime value={offerTimestamp(offer)} />
-          </p>
-        </div>
-        <OfferAction offer={offer} available={available} />
-      </div>
-    </article>
-  );
-}
-
-function OfferStatusBadge({ available }: { available: boolean }) {
-  return (
-    <span
-      className={`inline-flex shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${
-        available ? "bg-[#e8f3ec] text-[#2f7a4b]" : "bg-[#fbe9e7] text-[#9b3328]"
-      }`}
-    >
-      {available ? "有货" : "缺货"}
-    </span>
-  );
-}
-
-function OfferAction({ offer, available }: { offer: RawOffer; available: boolean }) {
-  return (
-    <a
-      href={offer.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold transition hover:opacity-90 ${
-        available ? "bg-[#2d3435] text-[#f8f8f8]" : "bg-[#ead8d5] text-[#8f2f24]"
-      }`}
-    >
-      {available ? "前往购买" : "查看"}
-      <ExternalLink size={14} />
-    </a>
-  );
-}
-
-function EmptyState({ text }: { text: string }) {
-  return (
-    <div className="rounded-lg bg-white px-6 py-16 text-center shadow-[0_20px_60px_rgba(45,52,53,0.05)] ring-1 ring-[#adb3b4]/15">
-      <p className="font-serif text-2xl font-semibold text-[#202829]">{text}</p>
-      <p className="mt-3 text-sm text-[#5a6061]">放宽筛选条件，或者提交新的可采集渠道。</p>
-    </div>
-  );
-}
-
-function RelativeTime({ value }: { value: string | null | undefined }) {
-  return <span suppressHydrationWarning>{formatRelativeTime(value)}</span>;
-}
-
-function ProductCard({
-  product,
-  returnQuery,
-  onIntent,
-}: {
-  product: ExplorerProductSummary;
-  returnQuery: string;
-  onIntent: (href: string) => void;
-}) {
-  const previewOffer = product.lowestOffer;
-  const flags = previewOffer ? collectOfferFlags(previewOffer).slice(0, 2) : [];
-  const productHref = productDetailHref(product.slug, returnQuery);
-
-  return (
-    <article className="group relative flex min-h-[340px] flex-col overflow-hidden rounded-lg bg-white p-6 shadow-[0_20px_55px_rgba(45,52,53,0.045)] ring-1 ring-[#adb3b4]/15 transition hover:-translate-y-0.5 hover:shadow-[0_24px_65px_rgba(45,52,53,0.07)]">
-      <div className="mb-5 flex items-start justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f2f4f4] text-[#5e5e5e]">
-            {platformIcon(product.platform)}
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-[#202829]">{previewOffer ? sourceLabel(previewOffer) : product.platform}</p>
-            <p className="mt-0.5 text-[0.68rem] uppercase tracking-[0.14em] text-[#5a6061]">{product.platform}</p>
-          </div>
-        </div>
-        <StatusPill
-          label={product.lowestPriceLabel}
-          tone={product.lowestPriceTone}
-        />
-      </div>
-
-      <Link href={productHref} onMouseEnter={() => onIntent(productHref)} onFocus={() => onIntent(productHref)} className="block">
-        <h2 className="font-serif text-2xl font-semibold leading-tight tracking-normal text-[#202829] transition group-hover:text-[#5e5e5e]">
-          {product.displayName}
-        </h2>
-      </Link>
-      <p className="mt-3 line-clamp-2 text-sm leading-6 text-[#5a6061]">{product.summary}</p>
-
-      <div className={`mt-7 rounded-lg px-4 py-3 ${pricePanelClass(product.lowestPriceTone)}`}>
-        <p className="text-[0.68rem] font-semibold uppercase tracking-[0.14em]">{product.lowestPriceLabel}</p>
-        <div className="mt-1 flex items-end gap-2">
-          <span className="text-4xl font-bold tracking-normal">
-            {formatCurrency(product.lowestPrice, previewOffer?.currency)}
-          </span>
-        </div>
-      </div>
-
-      <div className="mt-5 flex flex-wrap gap-2 text-xs">
-        <CountBadge tone="good">有货 {product.inStockCount}</CountBadge>
-        <CountBadge tone="danger">缺货 {product.outOfStockCount}</CountBadge>
-        <CountBadge tone="muted">渠道 {product.offerCount}</CountBadge>
-      </div>
-
-      {previewOffer ? (
-        <div className="mt-5 min-h-[42px] text-xs leading-5 text-[#5a6061]">
-          <p className="line-clamp-2">{previewOffer.sourceTitle}</p>
-          {flags.length ? (
-            <div className="mt-2 flex flex-wrap gap-1">
-              {flags.map((flag) => (
-                <span key={flag} className="rounded-full bg-[#fff7e8] px-2 py-1 font-medium text-[#7a541b]">
-                  {flag}
-                </span>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-
-      <div className="mt-auto pt-6">
-        <Link
-          href={productHref}
-          onMouseEnter={() => onIntent(productHref)}
-          onFocus={() => onIntent(productHref)}
-          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-br from-[#5e5e5e] to-[#525252] px-5 text-sm font-semibold text-[#f8f8f8] transition hover:opacity-90"
-        >
-          查看对比
-          <ChevronRight size={17} />
-        </Link>
-      </div>
-    </article>
-  );
-}
-
-function TableHead({ children }: { children: ReactNode }) {
-  return <th className="px-5 py-3 font-semibold">{children}</th>;
-}
-
-function ViewToggleButton({
-  active,
-  icon,
-  label,
-  onClick,
-}: {
-  active: boolean;
-  icon: ReactNode;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm font-semibold transition ${
-        active
-          ? "bg-white text-[#202829] shadow-[0_8px_24px_rgba(45,52,53,0.08)]"
-          : "text-[#5a6061] hover:text-[#202829]"
-      }`}
-    >
-      {icon}
-      {label}
-    </button>
-  );
-}
-
-function Metric({ label, value, icon }: { label: string; value: string; icon: ReactNode }) {
-  return (
-    <div className="rounded-lg bg-[#f2f4f4] px-4 py-2.5">
-      <div className="flex items-center gap-2 text-[0.68rem] font-medium uppercase tracking-[0.14em] text-[#5a6061]">
-        {icon}
-        {label}
-      </div>
-      <p className="mt-1 text-lg font-bold text-[#202829]">{value}</p>
-    </div>
-  );
-}
-
-function TabPill({
-  active,
-  icon,
-  label,
-  onClick,
-}: {
-  active: boolean;
-  icon: ReactNode;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2.5 text-sm transition ${
-        active
-          ? "bg-[#dde4e5] font-semibold text-[#2d3435]"
-          : "bg-transparent text-[#5a6061] hover:bg-[#ebeeef] hover:text-[#2d3435]"
-      }`}
-    >
-      {icon}
-      {label}
-    </button>
-  );
-}
-
-function FilterSelect({
-  label,
-  value,
-  onChange,
-  options,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  options: Array<string | [string, string]>;
-}) {
-  return (
-    <label className="block">
-      <span className="mb-2 block text-[0.68rem] font-medium uppercase tracking-[0.14em] text-[#5a6061]">{label}</span>
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="h-12 w-full rounded-full bg-white px-4 text-sm outline-none ring-1 ring-[#adb3b4]/15 focus:ring-[#5e5e5e]/40"
-      >
-        {options.map((option) => {
-          const [optionValue, optionLabel] = Array.isArray(option) ? option : [option, option];
+    <div className="catalog-table catalog-offers">
+      <table aria-label="渠道报价">
+        <thead><tr>{["状态", "平台", "渠道", "原始商品名", "价格", "最近确认", "操作"].map((key) => <th scope="col" key={key}>{key}</th>)}</tr></thead>
+        <tbody>{rows.map(({ offer, product }) => {
+          const available = isAvailable(offer);
           return (
-            <option key={optionValue} value={optionValue}>
-              {optionLabel}
-            </option>
+            <tr key={offer.id}>
+              <td><Stock available={available} /></td>
+              <td><span className="offer-platform"><PlatformMark platform={product.platform} />{product.platform}</span><small>{product.displayName}</small></td>
+              <td>{sourceLabel(offer)}<small>{sourceSecondaryLabel(offer)}</small></td>
+              <td>{offer.sourceTitle}</td>
+              <td><strong>{formatCurrency(offer.price, offer.currency)}</strong></td>
+              <td><RelativeTime value={offerTimestamp(offer)} /></td>
+              <td><a href={offer.url} target="_blank" rel="noopener noreferrer">{available ? "前往购买" : "查看"}<ArrowUpRight size={15} /></a></td>
+            </tr>
           );
-        })}
-      </select>
-    </label>
+        })}</tbody>
+      </table>
+    </div>
   );
-}
-
-function PriceInput({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className="block">
-      <span className="mb-2 block text-[0.68rem] font-medium uppercase tracking-[0.14em] text-[#5a6061]">{label}</span>
-      <input
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        inputMode="decimal"
-        type="number"
-        min="0"
-        placeholder="¥"
-        className="h-12 w-full rounded-full bg-white px-4 text-sm outline-none ring-1 ring-[#adb3b4]/15 focus:ring-[#5e5e5e]/40"
-      />
-    </label>
-  );
-}
-
-function StatusPill({
-  label,
-  tone,
-}: {
-  label: string;
-  tone?: ExplorerProductSummary["lowestPriceTone"];
-}) {
-  const toneClass = tone
-    ? {
-        good: "bg-[#e8f3ec] text-[#2f7a4b]",
-        warn: "bg-[#fff7e8] text-[#7a541b]",
-        info: "bg-[#eef3f8] text-[#47657a]",
-        muted: "bg-[#e4e9ea] text-[#5a6061]",
-        danger: "bg-[#fbe9e7] text-[#9b3328]",
-      }[tone]
-    : null;
-
-  return (
-    <span
-      className={`shrink-0 rounded-full px-3 py-1.5 text-[0.65rem] font-semibold uppercase tracking-[0.14em] ${
-        toneClass || "bg-[#eef3f8] text-[#47657a]"
-      }`}
-    >
-      {label}
-    </span>
-  );
-}
-
-function CountBadge({
-  children,
-  tone,
-}: {
-  children: ReactNode;
-  tone: "good" | "warn" | "info" | "muted" | "danger";
-}) {
-  const className = {
-    good: "bg-[#e8f3ec] text-[#2f7a4b]",
-    warn: "bg-[#fff7e8] text-[#7a541b]",
-    info: "bg-[#eef3f8] text-[#47657a]",
-    muted: "bg-[#f2f4f4] text-[#5a6061]",
-    danger: "bg-[#fbe9e7] text-[#9b3328]",
-  }[tone];
-
-  return <span className={`rounded-full px-2.5 py-1 font-medium ${className}`}>{children}</span>;
-}
-
-function pricePanelClass(tone: ExplorerProductSummary["lowestPriceTone"]): string {
-  return {
-    good: "bg-[#e8f3ec] text-[#244f36]",
-    warn: "bg-[#fff7e8] text-[#70511d]",
-    info: "bg-[#eef3f8] text-[#34566d]",
-    muted: "bg-[#f2f4f4] text-[#5a6061]",
-    danger: "bg-[#fbe9e7] text-[#8f2f24] ring-1 ring-[#e9b7b0]",
-  }[tone];
-}
-
-function tableStatusClass(isAvailable: boolean): string {
-  return isAvailable ? "bg-[#e8f3ec] text-[#2f7a4b]" : "bg-[#fbe9e7] text-[#9b3328]";
 }
 
 function productDetailHref(slug: string, returnQuery: string): string {
@@ -1045,7 +511,7 @@ function buildExplorerSearchParams({
   if (sort !== "available_price") params.set("sort", sort);
   if (minPrice) params.set("min", minPrice);
   if (maxPrice) params.set("max", maxPrice);
-  if (viewMode !== "table") params.set("view", viewMode);
+  if (viewMode !== "cards") params.set("view", viewMode);
   if (scopeMode === "offers") params.set("scope", scopeMode);
 
   return params;
@@ -1083,20 +549,9 @@ function buildActiveFilters({
   if (platform !== "全部") filters.push(platform);
   if (productType !== "全部") filters.push(productTypeLabels[productType] || productType);
   if (stock === "available") filters.push("有货");
-  if (stock === "out_of_stock") filters.push("缺货");
+  if (stock === "out_of_stock") filters.push("含缺货渠道");
   if (minPrice || maxPrice) filters.push(`¥${minPrice || "0"}-${maxPrice || "不限"}`);
   return filters;
-}
-
-function buildTitle(platform: string, productType: string, showingOffers = false): string {
-  const platformName = platform === "全部" ? "全平台" : platform;
-  const typeName = productType === "全部" ? "标准商品" : productTypeLabels[productType] || productType;
-
-  if (showingOffers) {
-    return productType === "全部" ? `${platformName} 全部报价` : `${platformName} ${typeName}全部报价`;
-  }
-
-  return `${platformName} ${typeName}报价`;
 }
 
 function parseExplorerInitialState(params: URLSearchParams): ExplorerInitialState {
@@ -1108,7 +563,7 @@ function parseExplorerInitialState(params: URLSearchParams): ExplorerInitialStat
     sort: pickParam(params.get("sort"), sortOptions, "available_price"),
     minPrice: numericParam(params.get("min")),
     maxPrice: numericParam(params.get("max")),
-    viewMode: pickParam(params.get("view"), viewOptions, "table"),
+    viewMode: pickParam(params.get("view"), viewOptions, "cards"),
     scopeMode: pickParam(params.get("scope"), scopeOptions, "products"),
   };
 }
@@ -1123,12 +578,4 @@ function numericParam(value: string | null): string {
   const normalized = value.trim();
   if (!normalized || Number.isNaN(Number(normalized))) return "";
   return Number(normalized) >= 0 ? normalized : "";
-}
-
-function platformIcon(platform: string): ReactNode {
-  const className = "h-[18px] w-[18px]";
-
-  if (platform !== "全部" && platform !== "其他") return <BrandIcon platform={platform} className={className} />;
-  if (platform === "其他") return <Layers3 className={`${className} text-[#5a6061]`} />;
-  return <Layers3 className={`${className} text-[#5a6061]`} />;
 }

@@ -1,0 +1,153 @@
+// Run against a local production build: node scripts/test-showcase.mjs http://localhost:3000 /path/to/chromium
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+
+const origin = process.argv[2] || "http://localhost:3000";
+const browser = await chromium.launch({ executablePath: process.argv[3] });
+const errors = [];
+const transform = (page) => page.locator(".pass-solid .pass-front").evaluate((node) => getComputedStyle(node).transform);
+
+async function openHome(options) {
+  const page = await browser.newPage(options);
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  await page.goto(origin, { waitUntil: "load" });
+  await page.waitForSelector(".listing");
+  await page.waitForTimeout(550);
+  return page;
+}
+
+async function fit(page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  assert.equal(overflow, 0);
+}
+
+async function center(page) {
+  const box = await page.locator(".pass-grip").boundingBox();
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2, width: box.width };
+}
+
+async function desktop() {
+  const page = await openHome({ viewport: { width: 1440, height: 960 } });
+  await fit(page);
+  const { x, y, width } = await center(page);
+  const initial = await transform(page);
+  const front = page.locator(".pass-solid .pass-front");
+  const back = page.locator(".pass-back");
+  assert.ok(await front.isVisible() && !await back.isVisible());
+  const grip = page.locator(".pass-grip");
+  const side = () => grip.locator('[role="status"]').textContent();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + width * 109 / 240, y, { steps: 6 });
+  assert.notEqual(await transform(page), initial);
+  // Leave the original hit area without releasing, then stop on the back.
+  await page.mouse.move(x + width * 199 / 240, y, { steps: 6 });
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  assert.equal(await side(), "背面");
+  assert.ok(await back.isVisible() && !await front.isVisible());
+  await page.locator(".pass-tools button").click();
+  await page.waitForTimeout(420);
+  assert.equal(await transform(page), initial);
+
+  await grip.press("ArrowUp");
+  await page.waitForTimeout(420);
+  assert.notEqual(await transform(page), initial);
+  await grip.press("Enter");
+  await page.waitForTimeout(420);
+  assert.equal(await side(), "背面");
+  const name = page.locator(".exhibit-info strong");
+  const first = await name.textContent();
+  await grip.press("PageDown");
+  assert.notEqual(await name.textContent(), first);
+  await page.locator(".exhibit-switch button").first().click();
+  assert.equal(await name.textContent(), first);
+
+  await page.getByRole("button", { name: "表格", exact: true }).click();
+  await page.waitForSelector(".catalog-table");
+  assert.equal(new URL(page.url()).searchParams.get("view"), "table");
+  await page.reload();
+  await page.waitForSelector(".catalog-table");
+  await page.locator(".exhibit-info a").click();
+  await page.waitForSelector(".product-stage");
+  assert.equal(await page.locator("h1").textContent(), first);
+  const detail = await center(page);
+  await page.mouse.move(detail.x, detail.y);
+  await page.mouse.down();
+  await page.mouse.move(detail.x + detail.width * 0.8, detail.y + 15, { steps: 5 });
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  assert.equal(await side(), "背面");
+  assert.ok(await back.isVisible() && !await front.isVisible());
+  await page.getByText("返回首页", { exact: true }).click();
+  await page.waitForSelector(".catalog-table");
+  assert.equal(new URL(page.url()).searchParams.get("view"), "table");
+  await page.close();
+}
+
+async function mobile() {
+  const page = await openHome({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const session = await page.context().newCDPSession(page);
+  const touch = (type, x, y) => session.send("Input.dispatchTouchEvent", {
+    type, touchPoints: x === undefined ? [] : [{ x, y, id: 1 }],
+  });
+  const { x, y } = await center(page);
+  const before = await transform(page);
+  await touch("touchStart", x, y);
+  await touch("touchMove", x + 54, y - 46);
+  await touch("touchMove", x + 94, y - 68);
+  await touch("touchEnd");
+  await page.waitForTimeout(50);
+  const released = await transform(page);
+  assert.notEqual(released, before);
+  await page.waitForTimeout(820);
+  assert.notEqual(await transform(page), released, "expected inertia after release");
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+  await page.locator(".pass-tools button").tap();
+  await page.waitForTimeout(420);
+  assert.equal(await transform(page), before);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await touch("touchStart", x, y);
+  await touch("touchMove", x - 72, y + 20);
+  await touch("touchEnd");
+  await page.waitForTimeout(80);
+  const reduced = await transform(page);
+  assert.notEqual(reduced, before);
+  await page.waitForTimeout(300);
+  assert.equal(await transform(page), reduced);
+  await touch("touchStart", x, y);
+  await touch("touchMove", x + 42, y);
+  await touch("touchCancel");
+  await page.waitForTimeout(100);
+  assert.notEqual(await page.locator('.pass-grip [role="status"]').textContent(), "旋转中");
+  const product = page.locator(".exhibit-info strong");
+  const first = await product.textContent();
+  await touch("touchStart", 345, y);
+  await touch("touchMove", 286, y);
+  await touch("touchEnd");
+  await page.waitForTimeout(120);
+  assert.notEqual(await product.textContent(), first);
+  await touch("touchStart", 41, y);
+  await touch("touchMove", 41, y - 35);
+  await touch("touchMove", 41, y - 140);
+  await touch("touchEnd");
+  await page.waitForTimeout(220);
+  assert.ok(await page.evaluate(() => window.scrollY > 0), "scroll outside the grip");
+  for (const width of [390, 320, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    await fit(page);
+  }
+  await page.close();
+}
+
+try {
+  await desktop();
+  await mobile();
+  assert.deepEqual(errors, []);
+  console.log("Showcase checks passed");
+} finally {
+  await browser.close();
+}

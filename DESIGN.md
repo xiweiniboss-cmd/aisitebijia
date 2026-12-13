@@ -88,16 +88,16 @@ components:
 
 可乐AI比价 should feel like a calm comparison desk for noisy AI subscription markets. The interface has a restrained editorial surface, but its real job is operational: scan, compare, verify, and move quickly to the original source.
 
-The home page uses soft tinted neutrals, compact controls, light borders, and table-first information hierarchy. The 可乐AI比价 logo and serif headings add identity, while the surrounding UI stays familiar and work-focused.
+Public comparison pages use midnight blue surfaces, a mint accent for available prices and actions, and compact sans-serif controls. The light palette below applies to the administration interface.
 
 This system rejects marketing-site composition, decorative AI motifs, heavy gradients, and ambiguous trust badges. Data should look specific, current, and easy to challenge.
 
 **Key Characteristics:**
-- Table-first comparison with card view as a secondary option.
+- Default to product cards and respect explicit table links with `view=table`.
 - Rounded pill controls for search, filters, tabs, and primary actions.
 - Soft green and red status chips, always paired with explicit text.
 - Brand icons for platforms and source context.
-- Minimal motion, only for hover and state feedback.
+- Limit rotation to the interactive product. Keep comparison rows stable.
 
 ## 2. Colors
 
@@ -140,7 +140,7 @@ The palette is a restrained warm-gray product system with one fresh green brand 
 **Body Font:** Manrope with PingFang SC, Microsoft YaHei, Arial fallback.
 **Label/Mono Font:** SFMono-Regular, Consolas, Liberation Mono for code-like snippets.
 
-**Character:** Serif headings make the product feel named and deliberate; sans-serif body and table text keep comparison work fast and modern.
+Use the sans-serif stack throughout public comparison pages, including the hero. Align prices with tabular numbers.
 
 ### Hierarchy
 
@@ -152,13 +152,13 @@ The palette is a restrained warm-gray product system with one fresh green brand 
 
 ### Named Rules
 
-**The Data Sans Rule.** Tables, form labels, buttons, filters, and prices use the sans stack. Serif is reserved for product identity and page-level hierarchy.
+**The Data Sans Rule.** Tables, form labels, buttons, filters, and prices use the sans stack. Reserve serif for headings on light administration pages.
 
 ## 4. Elevation
 
 The system uses tonal layering first and shadows second. Most surfaces are flat with light rings or borders. Shadows appear on major comparison containers, cards, and floating submit dialogs to separate working layers without making the interface feel glossy.
 
-### Shadow Vocabulary
+### Shadow Vocabulary for Light Surfaces
 
 - **Soft Table Lift** (`0 20px 55px rgba(45,52,53,0.045)`): Main comparison tables and product cards.
 - **Control Lift** (`0 16px 45px rgba(45,52,53,0.05)`): Search input and selected segmented controls.
@@ -172,42 +172,39 @@ The system uses tonal layering first and shadows second. Most surfaces are flat 
 
 ### Buttons
 
-- **Shape:** Full pills for user-facing actions. Admin utility buttons may stay rectangular when density matters.
-- **Primary:** Working Charcoal background, Tinted White text, 44px height, medium-to-bold weight.
-- **Hover / Focus:** Darken charcoal or shift soft backgrounds slightly. Focus states should use visible rings or border changes.
-- **Secondary / Soft:** Panel Mist or Selected Mist backgrounds with charcoal text.
+Use dark text on mint for search and channel submissions. Keep links to
+quotes separate from the card grip. Give all controls a visible focus ring.
+Use compact rectangular buttons for administrative actions.
 
 ### Chips
 
 - **Style:** Full pills with soft semantic backgrounds and compact bold text.
-- **State:** Platform tabs use neutral selected mist. Inventory chips use Available Green or Out-of-stock Red.
+- **State:** Selected platform tabs use a mint outline and tinted fill. Inventory chips use Available Green or Out-of-stock Red.
 - **Rule:** Chips are labels or filters, not explanations. Keep copy short.
 
 ### Cards / Containers
 
-- **Corner Style:** 8px radius.
-- **Background:** White for content containers, Panel Mist for grouped filters or hero-like detail panels.
-- **Shadow Strategy:** Shared container lift for cards and tables, not nested shadows.
-- **Border:** Low-opacity Border Fog rings on public surfaces; solid stone borders in dense admin panels.
+Use dark panels with rounded corners and a subtle blue border. Reserve depth and moving reflections for the central product. Keep administrative panels light.
+
 - **Internal Padding:** 16px for compact admin panels, 24px for public cards, 40px only for major page rhythm.
 
 ### Inputs / Fields
 
-- **Style:** Public controls are pill-shaped with white fill and low-opacity rings. Admin inputs are rectangular for density and clearer form alignment.
-- **Focus:** Shift to darker neutral or green-tinted ring. Do not rely on color alone for errors.
+- **Style:** Public controls use dark translucent fills and light borders. Admin inputs are rectangular for density and clearer form alignment.
+- **Focus:** Use mint on dark surfaces. Do not rely on color alone for errors.
 - **Error / Disabled:** Error surfaces use red-tinted background and explicit message copy.
 
 ### Navigation
 
-- **Public:** Sticky top logo header, sticky platform tab row on desktop, horizontal scroll when needed.
+- **Public:** Keep the logo header sticky and allow horizontal scrolling within the platform navigation.
 - **Admin:** Tab strip with count badges and clear active state.
-- **Mobile:** Keep controls compact; platform filters can move into the filter panel.
+- **Mobile:** Keep controls compact; keep platform tabs horizontally scrollable.
 
 ### Tables
 
-- **Header:** Panel Mist background, small bold labels, stable columns.
+- **Header:** Use a slightly lighter header above the dark rows and keep column widths stable.
 - **Rows:** Divider-separated with hover tint. Unavailable rows may use a light red-tinted background.
-- **Actions:** Use compact primary pills for row-level "查看" or purchase actions.
+- **Actions:** Use compact links for row-level "查看" or purchase actions.
 
 ## 6. Do's and Don'ts
 
@@ -227,17 +224,24 @@ Don't use broad credibility scores, vague confidence labels, or multi-layer stat
 
 Don't make manual price entry feel like the default workflow.
 
-Don't add nested cards, decorative blobs, gradient text, or marketing-style hero sections.
+Keep the home page search and selected price visible alongside the product showcase.
 
 Don't let filters, labels, or buttons resize unpredictably when Chinese text is longer than expected.
 
-## 7. Product detail
+## 7. Product showcase and comparison
 
-The logo pairs a mint C and downward price marker with the 可乐AI比价 wordmark.
-Use the same SVG for the header and browser icon. The product route uses a dark
-comparison surface, sans-serif titles and a mint price accent. The
-layered platform card is decorative. Keep names, prices, stock, and timestamps
-outside its transform. Pointer response is limited to mouse input with motion
-enabled. Use flat rows on desktop and reflow the same fields into a compact
-list on small screens. Summary totals cover the catalog while local filters
-apply only to the loaded offers.
+![Home page with the local sample catalog](docs/assets/kele-home.webp)
+
+Use the same mint C icon in the header and browser tab. Public pages use a
+`#070e18` base, `#101c2a` panels, `#f3f8ff` text and `#54f2ce` accents.
+Keep product information and navigation readable outside the rotating card.
+
+Drag the central card to rotate. Leave vertical scrolling available outside
+its grip. Use the outer area or previous and next buttons to change products.
+Arrow keys rotate, Enter flips and Home restores the initial view. Page Up
+and Page Down switch products on the home page. Reduced motion disables
+inertia and automatic motion while retaining manual rotation.
+
+Keep the home page catalog and its filters independent of the showcase.
+On product detail pages, show in-stock offers first and load out-of-stock
+offers when their section opens. Local sorting covers loaded offers.

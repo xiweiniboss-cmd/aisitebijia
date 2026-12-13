@@ -1,6 +1,7 @@
 import { BadgeCheck, CircleOff, Clock3, Store, Tags, type LucideIcon } from "lucide-react";
 import { cache } from "react";
 import { ProductCard } from "@/components/ProductCard";
+import { cardData } from "@/components/cardData";
 import "./detail.css";
 import { notFound } from "next/navigation";
 import { BrandIcon } from "@/components/BrandIcon";
@@ -59,7 +60,7 @@ export default async function ProductDetail({ params }: DetailProps) {
               <time dateTime={product.latestSeenAt ?? undefined}>{formatRelativeTime(product.latestSeenAt)}</time>
             </div>
           </div>
-          <ProductCard platform={product.platform} name={product.displayName} />
+          <ProductCard product={cardData(product)} />
         </section>
 
         <dl className="product-stats" aria-label="报价概览">

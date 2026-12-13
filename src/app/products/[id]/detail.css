@@ -117,89 +117,13 @@
 .product-copy p { color: #c1cddc; font-size: 15px; line-height: 1.8 }
 .product-time { margin-top: 24px; color: var(--muted); font-size: 13px }
 
-/* Keep the perspective and pointer response off the text and price surfaces. */
-.card-space {
-  width: 46%;
-  position: absolute;
-  inset: 0 0 0 auto;
-  perspective: 980px;
-  display: grid;
-  place-items: center;
-}
-
-.card-space::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 0 -32%;
-  background: url(/price-orbit.svg) center right / cover no-repeat;
-  mask-image: linear-gradient(90deg,transparent,black 32%);
-  pointer-events: none;
-}
-
-.card-stack {
+.product-stage .pass-view {
   position: relative;
-  width: min(57%, 310px);
-  aspect-ratio: 340/208;
-  container-type: inline-size;
-  transform-style: preserve-3d;
-  transform: rotateX(calc(12deg + var(--tilt-x, 0deg))) rotateY(calc(-21deg + var(--tilt-y, 0deg))) rotateZ(-10deg);
-  transition: transform .32s ease-out;
+  width: 46%;
+  min-height: 336px;
+  background: url(/price-orbit.svg) center / cover no-repeat;
 }
-
-.card-stack::before, .card-stack::after, .card-face {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 6cqw;
-  border: 1px solid #61e9df99;
-  background: linear-gradient(125deg, #45efd16b, #103953a6 62%, #158ea58a);
-  box-shadow: inset 0 1px 3px #bfffffcc, 0 3px #06394b, 0 4px #a6fffd75, 0 20px 40px #0210198c;
-}
-
-.card-stack::before { transform: translate3d(5%, 3%, -66px) rotate(11deg) }
-.card-stack::after { transform: translate3d(2%, 2%, -32px) rotate(6deg) }
-.card-face {
-  display: grid;
-  place-items: center;
-  transform: translateZ(2px);
-  background:
-    url(/card-etching.svg) center / cover,
-    linear-gradient(113deg, #ffffff38, transparent 21% 52%, #e0fffe16 53%, transparent 72%),
-    radial-gradient(ellipse at 95% 95%, #4edef0, transparent 47%),
-    radial-gradient(ellipse at 5% 0, #66ffe1, transparent 55%),
-    linear-gradient(130deg, #079780, #02535a 58%, #077582);
-  border-color: #aafff4;
-  box-shadow: inset 0 0 3px 1px #fff9, inset 0 0 24px #22ffd981, 0 2px #218e91, 0 4px #00565b, 0 5px #76fcf2, 0 22px 32px #001923a6;
-}
-
-.card-emblem {
-  width: 27%;
-  height: auto;
-  filter: brightness(0) invert(1) drop-shadow(0 2px 0 #82dbd6) drop-shadow(0 5px 4px #002e4377);
-}
-
-.card-chip, .card-nfc, .card-face span { position: absolute }
-.card-chip {
-  top: 12%;
-  left: 7%;
-  width: 11%;
-  color: #38615c95;
-  border-radius: 1.6cqw;
-  background: linear-gradient(135deg, #e8ffe9, #89ccbf 45%, #f3fffc 70%, #83acbb);
-  box-shadow: 0 1px 2px #032e49;
-}
-.card-nfc { right: 6%; top: 10%; width: 8%; height: auto; transform: rotate(90deg) }
-.card-face span {
-  bottom: 9%;
-  left: 7%;
-  max-width: 85%;
-  font-size: 5.3cqw;
-  font-weight: 800;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-shadow: 0 1px 4px #002f40;
-}
+.product-stage .pass-tools { justify-content: center }
 
 .product-stats {
   display: grid;
@@ -375,7 +299,7 @@
 @media (max-width: 1080px) {
   .product-detail { --gap: 12px }
   .product-stage { min-height: 260px }
-  .card-stack { width: min(65%, 293px) }
+  .product-stage .pass-view { min-height: 295px }
   .product-stats > div { padding-left: 68px; min-height: 96px }
   .product-stats svg { left: 14px; width: 40px; height: 40px; padding: 9px; border-radius: 12px }
   .product-stats dd, .product-stats > div:first-child dd { font-size: 26px }
@@ -427,9 +351,7 @@
   .product-time { margin-top: 12px; font-size: 12px }
   .product-labels { gap: 6px }
   .product-labels span { padding: 4px 8px }
-  .card-space { position: relative; width: 100%; height: clamp(160px, 48vw, 220px) }
-  .card-space::before { inset: 0; mask-image: linear-gradient(transparent, black 26%); background-position: 70% 50% }
-  .card-stack { width: min(53%, 236px) }
+  .product-stage .pass-view { width: 100%; min-height: 266px }
   .product-stats { grid-template-columns: repeat(2,minmax(0, 1fr)); margin: 12px 0 24px }
   .product-stats > div { padding: 10px 6px 10px 64px; min-height: 84px; border-radius: 13px }
   .product-stats dt { font-size: 12px }
@@ -453,7 +375,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .product-detail * { transition: none; animation: none }
-  .card-stack { transform: rotateX(12deg) rotateY(-21deg) rotateZ(-10deg) }
 }
 
 /* 缺货折叠区：不计入最低价和有货数量，默认收起 */
