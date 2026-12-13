@@ -617,7 +617,12 @@ async function loadTargets() {
   if (supabase) {
     const [sourcesResult, offersResult] = await Promise.all([
       supabase.from("sources").select("id,name,base_url,entry_url,collection_method,collector_kind,enabled,notes").eq("enabled", true),
-      supabase.from("raw_offers").select("source_id,source_name,source_store_name,source_title,url").limit(5000),
+      supabase
+        .from("raw_offers")
+        .select("source_id,source_name,source_store_name,source_title,url")
+        // Skip snapshot-import sources (AI价网 / PriceAI); they are never collected here.
+        .or("source_id.is.null,source_id.not.in.(aiprice-club-snapshot,priceai-cc-snapshot)")
+        .limit(5000),
     ]);
 
     if (sourcesResult.error) throw sourcesResult.error;

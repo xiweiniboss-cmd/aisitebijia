@@ -113,6 +113,8 @@ export type DashboardData = {
   products: ProductGroup[];
   sources: Source[];
   rawOffers: RawOffer[];
+  /** Offers from snapshot import sources, counted in the database (not included in rawOffers). */
+  importedOfferCount?: number;
 };
 
 export type AdminSummary = DashboardData & {

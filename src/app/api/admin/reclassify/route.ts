@@ -1,6 +1,7 @@
 import { canonicalCatalog, classifyOffer } from "@/lib/catalog";
 import { getAdminPasswordFromRequest } from "@/lib/admin";
 import { requireAdminPassword } from "@/lib/env";
+import { NOT_IMPORTED_FILTER } from "@/lib/import-sources";
 import { getSupabaseServerClient } from "@/lib/supabase";
 
 export async function POST(request: Request) {
@@ -47,7 +48,9 @@ export async function POST(request: Request) {
 
     const { data: offers, error: offerError } = await supabase
       .from("raw_offers")
-      .select("id,source_title,tags,category_slug");
+      .select("id,source_title,tags,category_slug")
+      // Snapshot-imported offers already carry their category from the import; don't reclassify them.
+      .or(NOT_IMPORTED_FILTER);
     if (offerError) throw offerError;
 
     let updatedCount = 0;
