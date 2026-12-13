@@ -19,6 +19,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
+import { sourceLabel, sourceSecondaryLabel } from "@/components/offerLabels";
 import { AppLogo } from "@/components/AppLogo";
 import { BrandIcon } from "@/components/BrandIcon";
 import { FeedbackLink } from "@/components/FeedbackLink";
@@ -86,6 +87,7 @@ export function PriceExplorer({
   initialState?: ExplorerInitialState;
 }) {
   const router = useRouter();
+  const [filtersRestored, setFiltersRestored] = useState(false);
   const [query, setQuery] = useState(initialState.query ?? "");
   const [platform, setPlatform] = useState(initialState.platform ?? "全部");
   const [productType, setProductType] = useState(initialState.productType ?? "全部");
@@ -114,6 +116,7 @@ export function PriceExplorer({
       setMaxPrice(nextState.maxPrice ?? "");
       setViewMode(nextState.viewMode ?? "table");
       setScopeMode(nextState.scopeMode ?? "products");
+      setFiltersRestored(true);
     });
   }, []);
 
@@ -191,7 +194,8 @@ export function PriceExplorer({
   );
 
   useEffect(() => {
-    if (window.location.pathname !== "/") return;
+    // Do not overwrite the return URL with defaults before the filters are restored.
+    if (!filtersRestored || window.location.pathname !== "/") return;
 
     const nextUrl = explorerQueryString ? `/?${explorerQueryString}` : "/";
     const currentUrl = `${window.location.pathname}${window.location.search}`;
@@ -199,7 +203,7 @@ export function PriceExplorer({
     if (currentUrl !== nextUrl) {
       window.history.replaceState(null, "", nextUrl);
     }
-  }, [explorerQueryString]);
+  }, [explorerQueryString, filtersRestored]);
 
   useEffect(() => {
     if (!showingOffers) return;
@@ -236,7 +240,7 @@ export function PriceExplorer({
     <div className="min-h-screen bg-[#f9f9f9] text-[#2d3435]">
       <header className="sticky top-0 z-30 bg-[#f9f9f9]/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1500px] items-center justify-between gap-5 px-5 py-4 sm:px-8">
-          <Link href="/" aria-label="PriceAI 首页" className="shrink-0">
+          <Link href="/" aria-label="可乐AI比价 首页" className="shrink-0">
             <AppLogo />
           </Link>
           <div className="flex items-center gap-3">
@@ -567,7 +571,7 @@ function ProductTable({
                   <td className="px-5 py-4 text-[#2d3435]">{product.offerCount}</td>
                   <td className="max-w-[190px] px-5 py-4">
                     <span className="block truncate font-medium text-[#202829]">
-                      {previewOffer?.sourceStoreName || previewOffer?.sourceName || "未记录"}
+                      {previewOffer ? sourceLabel(previewOffer) : "未记录"}
                     </span>
                     <span className="mt-1 block truncate text-xs text-[#5a6061]">
                       {previewOffer?.sourceTitle || "暂无原始商品名"}
@@ -765,7 +769,7 @@ function ProductCard({
             {platformIcon(product.platform)}
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-[#202829]">{previewOffer?.sourceStoreName || previewOffer?.sourceName || product.platform}</p>
+            <p className="truncate text-sm font-semibold text-[#202829]">{previewOffer ? sourceLabel(previewOffer) : product.platform}</p>
             <p className="mt-0.5 text-[0.68rem] uppercase tracking-[0.14em] text-[#5a6061]">{product.platform}</p>
           </div>
         </div>
@@ -1060,15 +1064,6 @@ function productSortPenalty(product: ExplorerProductSummary): number {
 
 function offerTimestamp(offer: RawOffer): string | null | undefined {
   return offer.verifiedAt || offer.lastSeenAt || offer.capturedAt || offer.sourceUpdatedAt;
-}
-
-function sourceLabel(offer: RawOffer): string {
-  return offer.sourceStoreName || offer.sourceName || "未记录渠道";
-}
-
-function sourceSecondaryLabel(offer: RawOffer): string | null {
-  if (!offer.sourceName || offer.sourceName === sourceLabel(offer)) return null;
-  return offer.sourceName;
 }
 
 function buildActiveFilters({

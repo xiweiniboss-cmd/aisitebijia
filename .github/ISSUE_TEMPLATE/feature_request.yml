@@ -14,7 +14,7 @@ body:
     id: proposal
     attributes:
       label: 期望方案
-      description: 你希望 PriceAI 怎么做？
+      description: 你希望可乐AI比价怎么做？
     validations:
       required: true
   - type: dropdown

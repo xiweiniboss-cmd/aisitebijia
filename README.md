@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="src/app/icon.svg" width="112" height="112" alt="PriceAI logo" />
+  <img src="src/app/icon.svg" width="112" height="112" alt="可乐AI比价 logo" />
 </p>
 
-<h1 align="center">PriceAI</h1>
+<h1 align="center">可乐AI比价</h1>
 
 <p align="center">
   <strong>AI 订阅渠道比价工具，把分散卡网报价整理成可比较的标准商品。</strong><br/>
@@ -16,11 +16,11 @@
 </p>
 
 <p align="center">
-  <a href="https://priceai.cc">在线访问</a> ·
+  <a href="https://aisitebijia.xiweiniboss.workers.dev">在线访问</a> ·
   <a href="https://linux.do">LINUX DO</a> ·
-  <a href="#为什么做-priceai">为什么做</a> ·
+  <a href="#为什么做-可乐ai比价">为什么做</a> ·
   <a href="#适合谁">适合谁</a> ·
-  <a href="#priceai-怎么解决">怎么解决</a> ·
+  <a href="#可乐ai比价-怎么解决">怎么解决</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#文档">文档</a>
 </p>
@@ -28,24 +28,24 @@
 ---
 
 <p align="center">
-  <img src="docs/assets/priceai-home-2026-06-02.png" alt="PriceAI product screenshot" width="100%" />
+  <img src="docs/assets/kele-product.webp" alt="可乐AI比价商品详情页（本地示例数据）" width="100%" />
 </p>
 
-## 为什么做 PriceAI
+## 为什么做 可乐AI比价
 
-PriceAI 的起点是一个很具体的购买困惑：为什么同样是 Gemini Pro、ChatGPT Plus、Claude Pro 这类 AI 订阅，有人按官网正价购买，有人能用地区价、学生资格或设备权益拿到更低价格，也有人在闲鱼、群聊或各种代购页面里花高得多的价格购买？
+可乐AI比价的起点是一个很具体的购买困惑：为什么同样是 Gemini Pro、ChatGPT Plus、Claude Pro 这类 AI 订阅，有人按官网正价购买，有人能用地区价、学生资格或设备权益拿到更低价格，也有人在闲鱼、群聊或各种代购页面里花高得多的价格购买？
 
 AI 订阅已经不再只有“去官网付费”这一种路径。对很多国内用户来说，还会遇到海外银行卡、App Store / Google Play 地区优惠、账号免费使用资格、代订、成品号、卡密、CDK、共享号、渠道批发等一串复杂问题。便宜渠道确实存在，但它们往往分散在闲鱼、卡网、Telegram 群和个人收藏链接里，而且每个渠道擅长的品类不一样。
 
 结果就是：用户想买一个 ChatGPT Plus 或 Gemini Pro，可能要打开十几个网页，自己判断哪个有货、哪个最低、哪个标题其实不是同一种商品、哪个链接已经失效。这个过程低效，也很容易买贵、买错、买到缺货商品。
 
-PriceAI 想把这件事变成一个清楚的购买前参考工具。它把分散在多个渠道里的 AI 订阅报价收拢起来，按平台和标准商品重新整理，让用户快速回答三个问题：
+可乐AI比价想把这件事变成一个清楚的购买前参考工具。它把分散在多个渠道里的 AI 订阅报价收拢起来，按平台和标准商品重新整理，让用户快速回答三个问题：
 
 - 这个商品现在有没有货？
 - 有货报价里的最低价是多少？
 - 这个价格来自哪个渠道，什么时候确认过？
 
-PriceAI 不卖货、不收款、不担保渠道售后。它更像一个价格雷达：帮用户少开几个网页，少踩一点信息差。
+可乐AI比价不卖货、不收款、不担保渠道售后。它更像一个价格雷达：帮用户少开几个网页，少踩一点信息差。
 
 ## 适合谁
 
@@ -62,7 +62,7 @@ PriceAI 不卖货、不收款、不担保渠道售后。它更像一个价格雷
 他们知道低价渠道存在，也愿意自己判断风险，但缺少一个统一面板来比较不同渠道的价格、库存和更新时间。
 
 **同时使用多个 AI 产品的人。**  
-ChatGPT、Claude、Gemini、Grok、Cursor、API 额度叠加起来会变成长期成本。PriceAI 可以作为持续观察 AI 工具栈成本的小面板。
+ChatGPT、Claude、Gemini、Grok、Cursor、API 额度叠加起来会变成长期成本。可乐AI比价可以作为持续观察 AI 工具栈成本的小面板。
 
 ## 解决的痛点
 
@@ -72,9 +72,9 @@ ChatGPT、Claude、Gemini、Grok、Cursor、API 额度叠加起来会变成长�
 - **库存和更新时间不可靠**：低价不代表现在能买，缺货报价如果还参与最低价，会误导用户。
 - **风险层级混在一起**：官网代订、地区价、学生权益、设备权益、成品号、共享号、来源不透明账号的风险不同，但常常都被包装成“低价 AI 订阅”。
 
-## PriceAI 怎么解决
+## 可乐AI比价 怎么解决
 
-PriceAI 的核心不是简单堆商品，而是把“原始报价”整理成“可比较的标准商品”。
+可乐AI比价的核心不是简单堆商品，而是把“原始报价”整理成“可比较的标准商品”。
 
 ```text
 多个自有或用户配置渠道
@@ -90,7 +90,7 @@ PriceAI 的核心不是简单堆商品，而是把“原始报价”整理成“
 - **保留原始来源**：展示原始渠道名、商品标题、价格、状态、更新时间和购买链接。
 - **标准商品归类**：把乱标题整理为 `ChatGPT Plus`、`Claude Pro`、`Gemini Pro` 等可比较对象。
 - **自动采集优先**：尽量从原站同步价格和库存，不把人工补录当长期方案。
-- **不过度担保**：PriceAI 负责整理信息，不替任何渠道背书；最终购买风险仍由用户判断。
+- **不过度担保**：可乐AI比价负责整理信息，不替任何渠道背书；最终购买风险仍由用户判断。
 
 ## 当前能力
 
@@ -103,11 +103,11 @@ PriceAI 的核心不是简单堆商品，而是把“原始报价”整理成“
 - **后台管理**：管理来源、试采集、批量采集、报价隐藏、分类重建和采集日志。
 - **访问分析**：可选接入 Google Analytics 4，用于查看访问和推广效果。
 
-当前线上版本：<https://priceai.cc>
+当前线上版本：<https://aisitebijia.xiweiniboss.workers.dev>
 
 ## 不做什么
 
-PriceAI 当前不做交易闭环，不收款，不做担保，也不承诺任何渠道的售后或长期可用性。
+可乐AI比价当前不做交易闭环，不收款，不做担保，也不承诺任何渠道的售后或长期可用性。
 
 
 ## 快速开始
@@ -172,4 +172,4 @@ npm run collect:browser -- --url https://aisou.pro/ --password your-admin-passwo
 
 ## License
 
-PriceAI 使用 [MIT License](./LICENSE)。
+可乐AI比价使用 [MIT License](./LICENSE)。

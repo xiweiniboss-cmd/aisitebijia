@@ -1,6 +1,6 @@
 # 部署与定时采集
 
-PriceAI 推荐使用 Vercel 部署前台和 API，Supabase 保存数据，GitHub Actions 或云服务器负责定时采集。
+可乐AI比价推荐使用 Vercel 部署前台和 API，Supabase 保存数据，GitHub Actions 或云服务器负责定时采集。
 
 ## Vercel 部署
 
@@ -20,7 +20,7 @@ PriceAI 推荐使用 Vercel 部署前台和 API，Supabase 保存数据，GitHub
 vercel deploy --prod --yes
 ```
 
-`CRON_PUBLIC_BASE_URL` 建议填写正式域名，例如 `https://priceai.cc`。
+`CRON_PUBLIC_BASE_URL` 建议填写正式域名，例如 `https://aisitebijia.xiweiniboss.workers.dev`。
 
 ## GitHub Actions 定时采集
 
@@ -30,7 +30,7 @@ vercel deploy --prod --yes
 
 | Secret | 用途 |
 | --- | --- |
-| `COLLECT_PRICES_URL` | 采集入口，例如 `https://priceai.cc/api/cron/collect-prices` |
+| `COLLECT_PRICES_URL` | 采集入口，例如 `https://aisitebijia.xiweiniboss.workers.dev/api/cron/collect-prices` |
 | `CRON_SECRET` | 与 Vercel 中的 `CRON_SECRET` 保持一致 |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase 项目地址 |
 | `SUPABASE_SERVICE_ROLE_KEY` | 采集写入数据库使用 |
@@ -47,7 +47,7 @@ npm run collect:prices -- --all --post --endpoint "$BASE_URL"
 
 ```bash
 npm ci
-npm run collect:prices -- --all --post --endpoint https://priceai.cc
+npm run collect:prices -- --all --post --endpoint https://aisitebijia.xiweiniboss.workers.dev
 ```
 
 需要在服务器环境中配置：
@@ -58,4 +58,4 @@ npm run collect:prices -- --all --post --endpoint https://priceai.cc
 
 ## 采集边界
 
-PriceAI 不绕过验证码、登录墙、WAF 或平台风控。遇到无法公开读取的来源，应进入采集器待办，后续通过公开 API、站点结构适配或本机浏览器半自动方式处理。
+可乐AI比价不绕过验证码、登录墙、WAF 或平台风控。遇到无法公开读取的来源，应进入采集器待办，后续通过公开 API、站点结构适配或本机浏览器半自动方式处理。

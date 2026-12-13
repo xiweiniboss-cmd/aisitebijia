@@ -1,6 +1,6 @@
-# PriceAI Analytics
+# 可乐AI比价 Analytics
 
-PriceAI 使用 Google Analytics 4 作为长期增长分析层。GA4 负责访问来源、DAU/WAU/MAU、页面表现和推广效果；产品自己的关键业务事件后续仍建议写入 Supabase，避免只依赖第三方统计面板。
+可乐AI比价使用 Google Analytics 4 作为长期增长分析层。GA4 负责访问来源、DAU/WAU/MAU、页面表现和推广效果；产品自己的关键业务事件后续仍建议写入 Supabase，避免只依赖第三方统计面板。
 
 ## 当前接入结构
 
@@ -48,11 +48,13 @@ gcloud auth application-default login \
 npm run setup:ga4 -- --list-accounts
 ```
 
-如果只有一个账号，可以直接创建或复用 `PriceAI`：
+如果只有一个账号，可以直接创建或复用 `可乐AI比价`：
 
 ```bash
 npm run setup:ga4 -- \
-  --site-url https://priceai.cc \
+  --property 可乐AI比价 \
+  --stream "可乐AI比价 Web" \
+  --site-url https://aisitebijia.xiweiniboss.workers.dev \
   --write-env
 ```
 
@@ -61,9 +63,9 @@ npm run setup:ga4 -- \
 ```bash
 npm run setup:ga4 -- \
   --account accounts/123456789 \
-  --property PriceAI \
-  --stream "PriceAI Web" \
-  --site-url https://priceai.cc \
+  --property 可乐AI比价 \
+  --stream "可乐AI比价 Web" \
+  --site-url https://aisitebijia.xiweiniboss.workers.dev \
   --write-env
 ```
 
@@ -123,4 +125,4 @@ gcloud auth application-default login \
 - 线上 Vercel 已配置 `NEXT_PUBLIC_GA_MEASUREMENT_ID`。
 - 已重新部署。
 - 浏览器没有拦截 Google Analytics。
-- 访问的是主域名 `https://priceai.cc`。
+- 访问的是主域名 `https://aisitebijia.xiweiniboss.workers.dev`。

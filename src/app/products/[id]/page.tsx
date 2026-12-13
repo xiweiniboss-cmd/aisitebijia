@@ -1,4 +1,7 @@
-import { Clock3, Layers3 } from "lucide-react";
+import { BadgeCheck, CircleOff, Clock3, Store, Tags, type LucideIcon } from "lucide-react";
+import { cache } from "react";
+import { ProductCard } from "@/components/ProductCard";
+import "./detail.css";
 import { notFound } from "next/navigation";
 import { BrandIcon } from "@/components/BrandIcon";
 import { ProductDetailHeader } from "@/components/ProductDetailHeader";
@@ -23,60 +26,52 @@ const productTypeLabels: Record<string, string> = {
   其他: "其他",
 };
 
-export default async function ProductDetail({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = await params;
-  const product = await getPublicProductSummary(id);
+type DetailProps = { params: Promise<{ id: string }> };
 
+// Share one summary read between metadata and rendering within this request.
+const getSummary = cache(getPublicProductSummary);
+
+export async function generateMetadata({ params }: DetailProps) {
+  const product = await getSummary((await params).id);
+  return product ? { title: product.displayName } : {};
+}
+
+export default async function ProductDetail({ params }: DetailProps) {
+  const product = await getSummary((await params).id);
   if (!product) notFound();
 
   return (
-    <main className="min-h-screen bg-[#f9f9f9] text-[#2d3435]">
+    <main className="product-detail">
       <ProductDetailHeader />
-
-      <div className="mx-auto max-w-[1300px] px-5 py-8 sm:px-8 lg:py-12">
-        <section className="rounded-lg bg-[#f2f4f4] p-6 shadow-[0_20px_60px_rgba(45,52,53,0.04)] lg:p-8">
-          <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-3xl">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge>{platformIcon(product.platform)} {product.platform}</Badge>
-                <Badge>{productTypeLabel(product.productType)}</Badge>
-                <Badge>{product.spec}</Badge>
-              </div>
-              <h1 className="mt-5 font-serif text-3xl font-bold tracking-normal text-[#202829] sm:text-4xl md:text-5xl">
-                {product.displayName}
-              </h1>
-              <p className="mt-4 text-sm leading-7 text-[#5a6061]">{product.summary}</p>
+      <div className="detail-width detail-body">
+        <section className="product-stage" aria-labelledby="product-name">
+          <div className="product-copy">
+            <div className="product-labels">
+              <span><BrandIcon platform={product.platform} />{product.platform}</span>
+              <span>{productTypeLabels[product.productType] || product.productType}</span>
+              {product.spec && <span>{product.spec}</span>}
             </div>
-
-            <div className="grid grid-cols-2 gap-3 sm:min-w-[520px] lg:grid-cols-4">
-              <Metric label="最低价" value={formatCurrency(product.lowestPrice, product.lowestOffer?.currency)} />
-              <Metric label="有货" value={`${product.inStockCount}`} />
-              <Metric label="缺货" value={`${product.outOfStockCount}`} />
-              <Metric label="渠道" value={`${product.offerCount}`} />
+            <h1 id="product-name">{product.displayName}</h1>
+            <p>{product.summary}</p>
+            <div className="product-time">
+              <Clock3 size={15} />
+              最近更新
+              <time dateTime={product.latestSeenAt ?? undefined}>{formatRelativeTime(product.latestSeenAt)}</time>
             </div>
           </div>
+          <ProductCard platform={product.platform} name={product.displayName} />
         </section>
 
-        <div className="mt-10 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h2 className="font-serif text-3xl font-semibold tracking-normal text-[#202829]">渠道报价表</h2>
-            <p className="mt-2 text-sm text-[#5a6061]">
-              {product.offerCount} 条报价 · 只区分有货和缺货
-            </p>
-          </div>
-          <div className="flex items-center gap-2 text-sm text-[#5a6061]">
-            <Clock3 size={16} />
-            最近记录 {formatRelativeTime(product.latestSeenAt)}
-          </div>
-        </div>
+        <dl className="product-stats" aria-label="报价概览">
+          <Metric icon={Tags} label="有货最低价" value={formatCurrency(product.lowestPrice, product.lowestOffer?.currency)} />
+          <Metric icon={BadgeCheck} label="有货" value={product.inStockCount} />
+          <Metric icon={CircleOff} label="缺货" value={product.outOfStockCount} />
+          <Metric icon={Store} label="渠道" value={product.offerCount} />
+        </dl>
 
-        <ProductOffersPanel productId={product.id} initialCount={product.offerCount} />
+        <ProductOffersPanel key={product.id} productId={product.id} initialCount={product.offerCount} />
 
-        <p className="mt-8 text-xs leading-6 text-[#5a6061]">
+        <p className="detail-note">
           免责声明：本站仅聚合公开采集或审核通过的报价信息，不参与交易，实际价格、库存、质保和售后规则以原平台为准。
         </p>
       </div>
@@ -84,30 +79,11 @@ export default async function ProductDetail({
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+function Metric({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string | number }) {
   return (
-    <div className="rounded-lg bg-white px-4 py-3 shadow-[0_12px_35px_rgba(45,52,53,0.035)] ring-1 ring-[#adb3b4]/15">
-      <p className="text-[0.68rem] font-medium uppercase tracking-[0.14em] text-[#5a6061]">{label}</p>
-      <p className="mt-1 text-xl font-bold text-[#202829]">{value}</p>
+    <div>
+      <dt><Icon size={23} strokeWidth={1.8} />{label}</dt>
+      <dd>{typeof value === "number" ? value.toLocaleString("zh-CN") : value}</dd>
     </div>
   );
-}
-
-function Badge({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#5a6061] ring-1 ring-[#adb3b4]/15">
-      {children}
-    </span>
-  );
-}
-
-function platformIcon(platform: string) {
-  const className = "h-[15px] w-[15px]";
-
-  if (platform !== "其他") return <BrandIcon platform={platform} className={className} />;
-  return <Layers3 className={`${className} text-[#5a6061]`} />;
-}
-
-function productTypeLabel(productType: string): string {
-  return productTypeLabels[productType] || productType;
 }

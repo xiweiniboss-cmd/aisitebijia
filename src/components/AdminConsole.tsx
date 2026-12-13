@@ -794,7 +794,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex items-center gap-4">
             <Link href="/" className="text-sm font-medium text-[#5a6061] transition-colors hover:text-[#2d3435]">
-              &larr; PriceAI
+              &larr; 可乐AI比价
             </Link>
             <span className="text-[#adb3b4]">/</span>
             <h1 className="font-serif text-lg font-semibold text-[#202829]">后台管理</h1>
@@ -2465,7 +2465,7 @@ function buildSourceCollectCommand(source: Source): string {
 
 function buildSourceCollectorContext(source: Source): string {
   return [
-    "请为 PriceAI 新增或修复来源采集器：",
+    "请为 可乐AI比价 新增或修复来源采集器：",
     `- 来源 ID：${source.id}`,
     `- 来源名称：${source.name}`,
     `- 入口链接：${source.entryUrl}`,
@@ -2514,7 +2514,7 @@ function buildCollectorContext(submission: ChannelSubmission): string {
     "当前没有可用自动采集器，需要补解析脚本后重新试采集。";
 
   return [
-    "请为 PriceAI 新增采集器支持：",
+    "请为 可乐AI比价 新增采集器支持：",
     `- 来源 URL：${submission.url}`,
     `- 域名：${domain}`,
     `- 失败原因：${reason}`,
