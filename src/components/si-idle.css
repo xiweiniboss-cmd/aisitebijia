@@ -1,0 +1,127 @@
+.si-idle {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-idle { display: none }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .si-figure:has(.si-idle) { animation: si-float 4s ease-in-out infinite }
+  .si-figure:has([data-act="sing"]) {
+    animation: si-sway 1.2s ease-in-out 3;
+    transform-origin: 50% 95%;
+  }
+  .si-figure:has([data-act="ink"]) {
+    animation: si-lean 3.6s ease-in-out;
+    transform-origin: 50% 94%;
+  }
+  .si-pet[data-left="true"] .si-figure { --si-lean: 2deg }
+}
+
+@keyframes si-float {
+  50% { transform: translateY(-3px) }
+}
+@keyframes si-sway {
+  25% { transform: translateY(-3px) rotate(-2deg) }
+  75% { transform: translateY(-3px) rotate(2deg) }
+}
+
+/* Lids are drawn over the eyes for a few frames, leaving the portrait untouched. */
+.si-lids { opacity: 0 }
+.si-idle:not([data-act]) .si-lids { animation: si-blink 4.6s steps(1) infinite }
+.si-idle[data-act="wink"] .si-lids { animation: si-wink 1.6s steps(1) }
+.si-idle[data-act="sing"] .si-lids { animation: si-hum 3.6s steps(1) }
+@keyframes si-blink {
+  34%, 42% { opacity: 1 }
+  37%, 45% { opacity: 0 }
+}
+@keyframes si-wink {
+  10% { opacity: 1 }
+  71% { opacity: 0 }
+}
+@keyframes si-hum {
+  6%, 54% { opacity: 1 }
+  44%, 89% { opacity: 0 }
+}
+
+.si-spark, .si-shine, .si-paper, .si-inkpool, .si-love {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: si-bloom 1.4s ease-in-out both;
+}
+@keyframes si-bloom {
+  0%, 100% { opacity: 0; transform: scale(.1) rotate(-20deg) }
+  25% { opacity: 1; transform: scale(1.12) rotate(9deg) }
+  50%, 78% { opacity: 1; transform: scale(1) }
+}
+
+.si-voice {
+  transform-origin: 130px 173px;
+  animation: si-voice .4s ease-in-out 8 .14s both;
+}
+@keyframes si-voice {
+  0%, 100% { transform: scaleY(.14) }
+  40%, 60% { transform: scaleY(1) }
+}
+.si-note { animation: si-note 1.48s ease-in-out .1s both }
+.si-note:nth-child(2) { animation-delay: .91s }
+.si-note:nth-child(3) { animation-delay: 1.72s }
+@keyframes si-note {
+  0% { transform: translate(108px, 182px) scale(.15); opacity: 0 }
+  28% { transform: translate(46px, 179px) rotate(-18deg); opacity: 1 }
+  65% { transform: translate(31px, 128px) rotate(16deg); opacity: 1 }
+  100% { transform: translate(54px, 65px) rotate(-10deg) scale(.65); opacity: 0 }
+}
+
+.si-paint { animation: si-lift 3.6s both }
+.si-paper { animation: si-fill 3.6s both }
+.si-shine { animation-delay: 2.1s }
+.si-brush { animation: si-brush 2.7s both }
+@keyframes si-brush {
+  0%, 13%, 100% { opacity: 0; transform: rotate(-16deg) }
+  16%, 80% { opacity: 1; transform: rotate(-10deg) }
+  38%, 67% { opacity: 1; transform: rotate(5deg) }
+}
+@keyframes si-fill {
+  0%, 52% { opacity: 0 }
+  65%, 100% { opacity: 1 }
+}
+@keyframes si-lift {
+  0%, 62% { transform: translateY(0); opacity: 1 }
+  85% { opacity: 1 }
+  100% { transform: translateY(-32px); opacity: 0 }
+}
+
+.si-idle[data-act="ink"] .si-lids { animation: si-nuzzle 3.6s steps(1) }
+.si-inkpool { animation: si-ripple 3.6s ease-in-out both }
+.si-moliang { animation: si-visit 3.6s ease-in-out both }
+.si-moliang image { filter: drop-shadow(0 0 3px #cdfff4) }
+.si-love { animation-delay: 1.3s }
+@keyframes si-lean {
+  0%, 31%, 80%, 100% { transform: rotate(0) }
+  45%, 62% { transform: rotate(var(--si-lean, -2deg)) }
+}
+@keyframes si-nuzzle {
+  39% { opacity: 1 }
+  68% { opacity: 0 }
+}
+@keyframes si-ripple {
+  0%, 100% { transform: scale(0) }
+  12%, 91% { transform: scale(1) }
+  40%, 68% { transform: scale(.55); opacity: .5 }
+}
+@keyframes si-visit {
+  0%, 7%, 96%, 100% { transform: translate(56px, 390px) scale(0) }
+  25% { transform: translate(42px, 233px) rotate(-9deg) }
+  31% { transform: translate(41px, 244px) rotate(-5deg) }
+  44%, 63% { transform: translate(44px, 203px) rotate(9deg) }
+  53% { transform: translate(46px, 190px) rotate(12deg) }
+  74% { transform: translate(46px, 240px) rotate(-6deg) }
+  82% { transform: translate(44px, 232px) rotate(-10deg) }
+}

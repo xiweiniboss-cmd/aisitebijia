@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import type { Session } from "./FeedbackLink";
+import { SiIdle } from "./SiIdle";
 import "./si-pet.css";
 
 const storageKey = "si-pet:v1";
@@ -78,6 +79,7 @@ export default function SiPet({ readSession }: { readSession: () => Session | nu
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [crowded, setCrowded] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [held, setHeld] = useState(false);
   const folded = dock.folded || (crowded && !expanded);
   const area = useRef<HTMLDivElement>(null);
   const slot = useRef<HTMLDivElement>(null);
@@ -209,6 +211,7 @@ export default function SiPet({ readSession }: { readSession: () => Session | nu
     if (folded) return;
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
+      setHeld(true);
       drag.current = {
         id: event.pointerId, x: event.clientX, y: event.clientY, origin: slot.current.getBoundingClientRect(),
       };
@@ -233,6 +236,7 @@ export default function SiPet({ readSession }: { readSession: () => Session | nu
   function finish(event: PointerEvent<HTMLButtonElement>) {
     if (drag.current?.id !== event.pointerId || !slot.current || !area.current) return;
     drag.current = null;
+    setHeld(false);
     if (!moved.current) return;
     const rect = area.current.getBoundingClientRect();
     const box = slot.current.getBoundingClientRect();
@@ -262,11 +266,14 @@ export default function SiPet({ readSession }: { readSession: () => Session | nu
               setOpen(!open);
             }
           }}>
-          <picture>
-            <source type="image/webp" srcSet="/pet/si.webp" />
-            <img loading="lazy" src="/pet/si.png" alt="" width="243" height="448" draggable={false}
-              onLoad={() => setStatus("ready")} onError={() => setStatus("failed")} />
-          </picture>
+          <span className="si-figure">
+            <picture>
+              <source type="image/webp" srcSet="/pet/si.webp" />
+              <img loading="lazy" src="/pet/si.png" alt="" width="243" height="448" draggable={false}
+                onLoad={() => setStatus("ready")} onError={() => setStatus("failed")} />
+            </picture>
+            {status === "ready" && !folded && !open && !held && <SiIdle left={dock.left} />}
+          </span>
         </button>
         {unread > 0 && <span className="si-unread" aria-label={unread + " 条未读消息"}>{Math.min(99, unread)}</span>}
         {!folded && (

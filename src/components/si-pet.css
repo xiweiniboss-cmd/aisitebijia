@@ -35,7 +35,8 @@ body:has(dialog[open], .explorer-search:focus-within) .si-area {
   filter: drop-shadow(0 5px 7px #0008);
 }
 .si-pet .si-character:active { cursor: grabbing }
-.si-character picture { pointer-events: none }
+.si-figure, .si-character picture { display: block; height: 100%; pointer-events: none }
+.si-figure { position: relative }
 .si-character img { height: 100%; width: auto; max-width: none }
 
 .si-pet .si-fold {
@@ -86,14 +87,6 @@ body:has(dialog[open], .explorer-search:focus-within) .si-area {
 }
 @media (max-height: 430px) and (max-width: 740px) {
   .si-area { --si-height: 92px }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .si-pet[data-folded="false"] .si-character:not(:active) img {
-    animation: si-float 4s ease-in-out infinite;
-  }
-}
-@keyframes si-float {
-  50% { transform: translateY(-3px) }
 }
 
 /* Leave room for price links and actions while scrolling through offers. */
