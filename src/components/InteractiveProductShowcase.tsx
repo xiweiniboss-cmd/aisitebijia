@@ -3,7 +3,7 @@
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { platformOptions } from "@/lib/catalog";
+import { platformOptions } from "@/lib/offers";
 import type { ExplorerProductSummary } from "@/lib/types";
 import { formatCurrency } from "@/lib/utils";
 import { BrandIcon } from "./BrandIcon";

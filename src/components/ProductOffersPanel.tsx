@@ -3,7 +3,7 @@
 import { ArrowUpRight, ArrowUpDown, ChevronDown, CircleOff, ListFilter } from "lucide-react";
 import { useEffect, useState } from "react";
 import { sourceLabel, sourceSecondaryLabel } from "@/components/offerLabels";
-import { isAvailable } from "@/lib/catalog";
+import { isAvailable, offerTimestamp } from "@/lib/offers";
 import type { RawOffer } from "@/lib/types";
 import { formatCurrency, formatRelativeTime } from "@/lib/utils";
 
@@ -167,7 +167,7 @@ function OfferTable({ offers }: { offers: RawOffer[] }) {
           const available = isAvailable(offer);
           const source = sourceLabel(offer);
           const secondary = sourceSecondaryLabel(offer);
-          const timestamp = offer.verifiedAt || offer.lastSeenAt || offer.capturedAt || offer.sourceUpdatedAt;
+          const timestamp = offerTimestamp(offer);
           return (
             <tr key={offer.id} className={available ? "available" : "unavailable"}>
               <td className="offer-source">

@@ -1,7 +1,11 @@
 import "server-only";
 
 import { listSubmissions, mapSourceRow } from "./admin";
-import { buildProductGroups, canonicalCatalog, getOfferPriceMeta, isAvailable, isOutOfStockListing, resolveOfferProduct } from "./catalog";
+import {
+  buildProductGroups, canonicalCatalog, compareGroups, compareOffers,
+  emptyProductGroup, getCanonicalProduct, getOfferPriceMeta, resolveOfferProduct,
+} from "./catalog";
+import { inPriceRange, isAvailable, isOutOfStockListing, offerTimestamp } from "./offers";
 import { PLACEHOLDER_PRICES } from "../../scripts/lib/offer-rules.mjs";
 import { IMPORT_SOURCE_IDS, isImportedSourceId, NOT_IMPORTED_FILTER } from "./import-sources";
 import { isSupabaseConfigured } from "./env";
@@ -240,19 +244,7 @@ function mergeImportedStats(
         canonicalCatalog.find((item) => item.id === stat.productId);
       if (!product) continue;
 
-      group = {
-        ...product,
-        offers: [],
-        offerCount: 0,
-        inStockCount: 0,
-        outOfStockCount: 0,
-        lowestPrice: null,
-        lowestPriceLabel: "暂无有货价",
-        lowestPriceTone: "muted",
-        lowestOffer: null,
-        latestSeenAt: null,
-        anomalyFlags: [],
-      };
+      group = emptyProductGroup(product);
       byId.set(group.id, group);
       groups.push(group);
     }
@@ -278,12 +270,7 @@ function mergeImportedStats(
     }
   }
 
-  return groups.sort((a, b) => {
-    const stockDelta = Number(b.inStockCount > 0) - Number(a.inStockCount > 0);
-    if (stockDelta !== 0) return stockDelta;
-
-    return (a.lowestPrice ?? Number.MAX_SAFE_INTEGER) - (b.lowestPrice ?? Number.MAX_SAFE_INTEGER);
-  });
+  return groups.sort(compareGroups);
 }
 
 function sanitizeSearchTerm(value: string): string {
@@ -362,7 +349,14 @@ export async function getExplorerData(): Promise<ExplorerData> {
   return {
     generatedAt: dashboard.generatedAt,
     configured: dashboard.configured,
-    products: dashboard.products.map(toExplorerProductSummary),
+    products: dashboard.products.map((product) => {
+      // Imported aliases can be stale. Include the same catalog aliases used by search
+      // here so the browser need not download the entire catalog.
+      const summary = toExplorerProductSummary(product);
+      const canonical = getCanonicalProduct(product.id);
+      if (canonical.id === product.id) summary.aliases = [...product.aliases, ...canonical.aliases];
+      return summary;
+    }),
     // Main-list offers only (in stock); out-of-stock ones are counted per product in outOfStockCount.
     offerTotal: dashboard.products.reduce((sum, product) => sum + product.offerCount, 0),
   };
@@ -389,17 +383,9 @@ export async function getAdminSummary(): Promise<AdminSummary> {
     listSubmissions("pending").catch(() => []),
   ]);
 
-  if (error) {
-    return {
-      ...dashboard,
-      crawlRuns: [],
-      pendingSubmissions,
-    };
-  }
-
   return {
     ...dashboard,
-    crawlRuns: (data || []).map(mapCrawlRun),
+    crawlRuns: error ? [] : (data || []).map(mapCrawlRun),
     pendingSubmissions,
   };
 }
@@ -460,7 +446,7 @@ export async function listPublicProductOffers(id: string, stock: string | null =
         .filter((offer) => (section === "out_of_stock" ? isOutOfStockListing(offer) : isAvailable(offer)));
       // Only rows outside the review set still use the stored product id.
       const imported = importedError ? [] : (importedRows || []).map(mapRawOffer);
-      const offers = [...collected, ...imported].sort(comparePublicOffers).slice(0, PUBLIC_OFFER_LIMIT);
+      const offers = [...collected, ...imported].sort(compareOffers).slice(0, PUBLIC_OFFER_LIMIT);
 
       return {
         offers,
@@ -494,7 +480,7 @@ export async function listPublicOffers(filters: OfferListFilters = {}) {
 
   const importedPromise = queryImportedOffers(filters, products, limit);
 
-  let rows = dashboard.rawOffers
+  const rows = dashboard.rawOffers
     .filter((offer) => !offer.hidden)
     .map((offer) => {
       const product = resolveExplorerProduct(offer, products);
@@ -518,14 +504,13 @@ export async function listPublicOffers(filters: OfferListFilters = {}) {
       if (filters.productType && filters.productType !== "全部" && product.productType !== filters.productType) return false;
       // Main list = in stock only; stock=out_of_stock shows the valid-but-out-of-stock offers; invalid/stale are never listed.
       if (filters.stock === "out_of_stock" ? !isOutOfStockListing(offer) : !isAvailable(offer)) return false;
-      if (offer.price === null && (filters.minPrice != null || filters.maxPrice != null)) return false;
-      if (offer.price !== null && filters.minPrice !== null && filters.minPrice !== undefined && offer.price < filters.minPrice) return false;
-      if (offer.price !== null && filters.maxPrice !== null && filters.maxPrice !== undefined && offer.price > filters.maxPrice) return false;
-
-      return true;
+      return inPriceRange(offer.price, filters.minPrice, filters.maxPrice);
     });
 
-  rows = rows.sort((a, b) => {
+  const imported = await importedPromise;
+  const total = rows.length + imported.total;
+  const combined = imported.rows.length ? rows.concat(imported.rows) : rows;
+  combined.sort((a, b) => {
     if (filters.sort === "updated") {
       return (offerTimestamp(b.offer) || "").localeCompare(offerTimestamp(a.offer) || "");
     }
@@ -538,29 +523,11 @@ export async function listPublicOffers(filters: OfferListFilters = {}) {
       return (a.offer.price ?? Number.MAX_SAFE_INTEGER) - (b.offer.price ?? Number.MAX_SAFE_INTEGER);
     }
 
-    return comparePublicOffers(a.offer, b.offer);
+    return compareOffers(a.offer, b.offer);
   });
 
-  const imported = await importedPromise;
-  const total = rows.length + imported.total;
-
-  if (imported.rows.length) {
-    rows = [...rows, ...imported.rows].sort((a, b) => {
-      if (filters.sort === "updated") {
-        return (offerTimestamp(b.offer) || "").localeCompare(offerTimestamp(a.offer) || "");
-      }
-      if (filters.sort === "channels") {
-        return sourceLabel(a.offer).localeCompare(sourceLabel(b.offer), "zh-CN");
-      }
-      if (filters.sort === "price") {
-        return (a.offer.price ?? Number.MAX_SAFE_INTEGER) - (b.offer.price ?? Number.MAX_SAFE_INTEGER);
-      }
-      return comparePublicOffers(a.offer, b.offer);
-    });
-  }
-
   return {
-    rows: rows.slice(0, limit),
+    rows: combined.slice(0, limit),
     total,
     limited: total > limit,
     generatedAt: dashboard.generatedAt,
@@ -583,28 +550,8 @@ function buildDashboard(
   };
 }
 
-function toExplorerProductSummary(product: DashboardData["products"][number]): ExplorerProductSummary {
-  return {
-    id: product.id,
-    slug: product.slug,
-    displayName: product.displayName,
-    platform: product.platform,
-    productType: product.productType,
-    spec: product.spec,
-    summary: product.summary,
-    aliases: product.aliases,
-    updatedAt: product.updatedAt,
-    offerCount: product.offerCount,
-    inStockCount: product.inStockCount,
-    outOfStockCount: product.outOfStockCount,
-    lowestPrice: product.lowestPrice,
-    lowestPriceLabel: product.lowestPriceLabel,
-    lowestPriceTone: product.lowestPriceTone,
-    lowestOffer: product.lowestOffer,
-    latestSeenAt: product.latestSeenAt,
-    anomalyFlags: product.anomalyFlags,
-    offerSearchText: buildOfferSearchText(product.offers),
-  };
+function toExplorerProductSummary({ offers, ...summary }: ProductGroup): ExplorerProductSummary {
+  return { ...summary, offerSearchText: buildOfferSearchText(offers) };
 }
 
 function buildOfferSearchText(offers: RawOffer[]): string {
@@ -626,20 +573,6 @@ function resolveExplorerProduct(
 ): ExplorerProductSummary {
   const classified = resolveOfferProduct(offer, products);
   return products.find((item) => item.id === classified.id) || products.find((item) => item.id === "other-product") || products[0];
-}
-
-function comparePublicOffers(a: RawOffer, b: RawOffer): number {
-  const availableDelta = Number(isAvailable(b)) - Number(isAvailable(a));
-  if (availableDelta !== 0) return availableDelta;
-
-  const priceDelta = (a.price ?? Number.MAX_SAFE_INTEGER) - (b.price ?? Number.MAX_SAFE_INTEGER);
-  if (priceDelta !== 0) return priceDelta;
-
-  return (offerTimestamp(b) || "").localeCompare(offerTimestamp(a) || "");
-}
-
-function offerTimestamp(offer: RawOffer): string | null | undefined {
-  return offer.verifiedAt || offer.lastSeenAt || offer.capturedAt || offer.sourceUpdatedAt;
 }
 
 function sourceLabel(offer: RawOffer): string {

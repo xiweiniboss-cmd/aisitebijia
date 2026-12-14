@@ -15,10 +15,13 @@ import { BrandIcon } from "@/components/BrandIcon";
 import { FeedbackLink } from "@/components/FeedbackLink";
 import {
   collectOfferFlags,
+  inPriceRange,
+  offerTimestamp,
+  productTypeLabel,
   isAvailable,
   platformOptions,
   productTypeOptions,
-} from "@/lib/catalog";
+} from "@/lib/offers";
 import type { CanonicalProduct, ExplorerData, ExplorerProductSummary, RawOffer } from "@/lib/types";
 import { searchProducts, searchTerms } from "@/lib/searchProducts";
 import { formatCurrency, formatRelativeTime } from "@/lib/utils";
@@ -49,20 +52,6 @@ type OfferListResponse = {
   total: number;
   limited: boolean;
   generatedAt: string;
-};
-
-const productTypeLabels: Record<string, string> = {
-  全部: "全部",
-  "订阅/会员": "订阅/会员",
-  会员充值: "订阅/会员",
-  成品账号: "成品账号",
-  成品号: "成品账号",
-  "邮箱/账号": "邮箱/账号",
-  API额度: "API额度",
-  "接码/验证": "接码/验证",
-  虚拟卡: "虚拟卡",
-  工具账号: "工具账号",
-  其他: "其他",
 };
 
 const stockOptions = ["all", "available", "out_of_stock"] as const;
@@ -115,13 +104,7 @@ export function PriceExplorer({ data }: { data: ExplorerData }) {
       if (stock === "available" && product.inStockCount === 0) return false;
       if (stock === "out_of_stock" && product.outOfStockCount === 0) return false;
 
-      if (min !== null || max !== null) {
-        if (product.lowestPrice === null) return false;
-        if (min !== null && product.lowestPrice < min) return false;
-        if (max !== null && product.lowestPrice > max) return false;
-      }
-
-      return true;
+      return inPriceRange(product.lowestPrice, min, max);
     });
 
     function compare(a: ExplorerProductSummary, b: ExplorerProductSummary) {
@@ -317,7 +300,7 @@ export function PriceExplorer({ data }: { data: ExplorerData }) {
           <div className="catalog-filters" id="catalog-filters" hidden={!filtersOpen}>
             <label>商品类型
               <select value={productType} onChange={(e) => setProductType(e.target.value)}>
-                {["全部", ...productTypeOptions].map((item) => <option key={item} value={item}>{productTypeLabels[item] || item}</option>)}
+                {["全部", ...productTypeOptions].map((item) => <option key={item} value={item}>{productTypeLabel(item)}</option>)}
               </select>
             </label>
             <label>库存
@@ -462,7 +445,7 @@ function ProductSearch({ query, setQuery, suggestions, resultsQuery, hrefFor }: 
                 <strong>{product.displayName.split(pattern).map((part, i) =>
                   i % 2 ? <mark key={i}>{part}</mark> : part,
                 )}</strong>
-                <small>{productTypeLabels[product.productType] || product.productType}</small>
+                <small>{productTypeLabel(product.productType)}</small>
               </div>
               <b>{product.inStockCount ? formatCurrency(product.lowestPrice, product.lowestOffer?.currency) : "缺货"}</b>
             </div>
@@ -502,7 +485,7 @@ function Listing({ product, href }: { product: ExplorerProductSummary; href: str
     <article className="listing" data-brand={product.platform}>
       <div className="listing-name">
         <PlatformMark platform={product.platform} />
-        <div><h2><ProductLink href={href}>{product.displayName}</ProductLink></h2><small>{product.platform} · {productTypeLabels[product.productType] || product.productType}</small></div>
+        <div><h2><ProductLink href={href}>{product.displayName}</ProductLink></h2><small>{product.platform} · {productTypeLabel(product.productType)}</small></div>
         <Stock available={product.inStockCount > 0} />
       </div>
       <p className="listing-summary">{product.summary}</p>
@@ -538,7 +521,7 @@ function ProductTable({ products, hrefFor }: { products: ExplorerProductSummary[
             <tr key={product.id}>
               <td><ProductLink href={href}><PlatformMark platform={product.platform} />{product.displayName}</ProductLink><small>{product.spec}</small></td>
               <td>{product.platform}</td>
-              <td>{productTypeLabels[product.productType] || product.productType}</td>
+              <td>{productTypeLabel(product.productType)}</td>
               <td><strong>{formatCurrency(product.lowestPrice, offer?.currency)}</strong><Stock available={product.inStockCount > 0} /></td>
               <td>有货 {product.inStockCount}<small>缺货 {product.outOfStockCount}</small></td>
               <td>{product.offerCount}</td>
@@ -619,10 +602,6 @@ function productSortPenalty(product: ExplorerProductSummary): number {
   return 0;
 }
 
-function offerTimestamp(offer: RawOffer): string | null | undefined {
-  return offer.verifiedAt || offer.lastSeenAt || offer.capturedAt || offer.sourceUpdatedAt;
-}
-
 function buildActiveFilters({
   platform,
   productType,
@@ -638,7 +617,7 @@ function buildActiveFilters({
 }): string[] {
   const filters: string[] = [];
   if (platform !== "全部") filters.push(platform);
-  if (productType !== "全部") filters.push(productTypeLabels[productType] || productType);
+  if (productType !== "全部") filters.push(productTypeLabel(productType));
   if (stock === "available") filters.push("有货");
   if (stock === "out_of_stock") filters.push("含缺货渠道");
   if (minPrice || maxPrice) filters.push(`¥${minPrice || "0"}-${maxPrice || "不限"}`);

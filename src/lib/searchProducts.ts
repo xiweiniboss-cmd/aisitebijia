@@ -1,4 +1,3 @@
-import { getCanonicalProduct } from "./catalog";
 import type { ExplorerProductSummary } from "./types";
 
 function normalize(value: string) {
@@ -18,10 +17,7 @@ export function searchProducts(products: ExplorerProductSummary[], query: string
   for (const product of products) {
     const name = normalize(product.displayName);
     const slug = normalize(product.slug);
-    // Imported products can carry an older copy of the catalog aliases.
-    const canonical = getCanonicalProduct(product.id);
-    const aliases = canonical.id === product.id ? canonical.aliases : [];
-    const brands = normalize([product.platform, ...product.aliases, ...aliases].join(" "));
+    const brands = normalize([product.platform, ...product.aliases].join(" "));
     const details = normalize([product.productType, product.spec, product.summary].join(" "));
     let offers: string | undefined;
 

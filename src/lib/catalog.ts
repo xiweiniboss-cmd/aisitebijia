@@ -1,32 +1,10 @@
-import { isPlaceholderPrice } from "../../scripts/lib/offer-rules.mjs";
+import { collectOfferFlags, hasUsablePrice, isAvailable, isOutOfStockListing, offerTimestamp } from "./offers";
 import { isImportedSourceId } from "./import-sources";
 import type { CanonicalProduct, ProductGroup, RawOffer } from "./types";
-
-export const platformOptions = [
-  "ChatGPT",
-  "Claude",
-  "Gemini",
-  "Grok",
-  "API/CDK",
-  "邮箱",
-  "其他",
-] as const;
-
-export const productTypeOptions = [
-  "订阅/会员",
-  "成品账号",
-  "邮箱/账号",
-  "API额度",
-  "接码/验证",
-  "虚拟卡",
-  "工具账号",
-  "其他",
-] as const;
 
 export const canonicalCatalog: CanonicalProduct[] = [
   {
     id: "chatgpt-free-account",
-    slug: "chatgpt-free-account",
     displayName: "ChatGPT 普号",
     platform: "ChatGPT",
     productType: "成品账号",
@@ -36,7 +14,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "chatgpt-plus",
-    slug: "chatgpt-plus",
     displayName: "ChatGPT Plus",
     platform: "ChatGPT",
     productType: "订阅/会员",
@@ -60,7 +37,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "chatgpt-team-business",
-    slug: "chatgpt-team-business",
     displayName: "ChatGPT Team / Business",
     platform: "ChatGPT",
     productType: "订阅/会员",
@@ -70,7 +46,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "chatgpt-pro-5x",
-    slug: "chatgpt-pro-5x",
     displayName: "ChatGPT Pro 5x",
     platform: "ChatGPT",
     productType: "订阅/会员",
@@ -80,7 +55,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "chatgpt-pro-20x",
-    slug: "chatgpt-pro-20x",
     displayName: "ChatGPT Pro 20x",
     platform: "ChatGPT",
     productType: "订阅/会员",
@@ -90,7 +64,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "chatgpt-pro-500",
-    slug: "chatgpt-pro-500",
     displayName: "ChatGPT Pro 500刀档",
     platform: "ChatGPT",
     productType: "订阅/会员",
@@ -100,7 +73,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "chatgpt-pro-unspecified",
-    slug: "chatgpt-pro-unspecified",
     displayName: "ChatGPT Pro（未注明档位）",
     platform: "ChatGPT",
     productType: "订阅/会员",
@@ -110,7 +82,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "chatgpt-go",
-    slug: "chatgpt-go",
     displayName: "ChatGPT Go",
     platform: "ChatGPT",
     productType: "订阅/会员",
@@ -120,7 +91,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "chatgpt-misc",
-    slug: "chatgpt-misc",
     displayName: "ChatGPT 其他 / 未细分",
     platform: "ChatGPT",
     productType: "其他",
@@ -130,7 +100,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "openai-api-cdk",
-    slug: "openai-api-cdk",
     displayName: "API / CDK / 额度",
     platform: "API/CDK",
     productType: "API额度",
@@ -140,7 +109,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "claude-pro-month",
-    slug: "claude-pro-month",
     displayName: "Claude Pro",
     platform: "Claude",
     productType: "订阅/会员",
@@ -150,7 +118,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "claude-max-5x",
-    slug: "claude-max-5x",
     displayName: "Claude Max 5x",
     platform: "Claude",
     productType: "订阅/会员",
@@ -160,7 +127,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "claude-max-20x",
-    slug: "claude-max-20x",
     displayName: "Claude Max 20x",
     platform: "Claude",
     productType: "订阅/会员",
@@ -170,7 +136,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "claude-account",
-    slug: "claude-account",
     displayName: "Claude 普号 / 兑换号",
     platform: "Claude",
     productType: "成品账号",
@@ -180,7 +145,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "gemini-pro-year",
-    slug: "gemini-pro-year",
     displayName: "Gemini Pro",
     platform: "Gemini",
     productType: "订阅/会员",
@@ -190,7 +154,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "gemini-ultra",
-    slug: "gemini-ultra",
     displayName: "Google AI Ultra / Gemini Ultra",
     platform: "Gemini",
     productType: "订阅/会员",
@@ -200,7 +163,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "super-grok",
-    slug: "super-grok",
     displayName: "Super Grok",
     platform: "Grok",
     productType: "订阅/会员",
@@ -210,7 +172,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "grok-account",
-    slug: "grok-account",
     displayName: "Grok 普号 / 体验号",
     platform: "Grok",
     productType: "成品账号",
@@ -220,7 +181,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "gemini-plus",
-    slug: "gemini-plus",
     displayName: "Gemini Plus",
     platform: "Gemini",
     productType: "订阅/会员",
@@ -230,7 +190,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "grok-plus",
-    slug: "grok-plus",
     displayName: "Grok Plus",
     platform: "Grok",
     productType: "订阅/会员",
@@ -240,7 +199,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "grok-ultra",
-    slug: "grok-ultra",
     displayName: "Grok Ultra / Heavy",
     platform: "Grok",
     productType: "订阅/会员",
@@ -250,7 +208,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "email-account",
-    slug: "email-account",
     displayName: "邮箱账号",
     platform: "邮箱",
     productType: "邮箱/账号",
@@ -260,7 +217,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "virtual-card",
-    slug: "virtual-card",
     displayName: "虚拟卡",
     platform: "其他",
     productType: "虚拟卡",
@@ -270,7 +226,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "phone-verification",
-    slug: "phone-verification",
     displayName: "接码 / 验证服务",
     platform: "其他",
     productType: "接码/验证",
@@ -280,7 +235,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "other-tool-account",
-    slug: "other-tool-account",
     displayName: "其他工具账号",
     platform: "其他",
     productType: "工具账号",
@@ -290,7 +244,6 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "other-product",
-    slug: "other-product",
     displayName: "其他商品",
     platform: "其他",
     productType: "其他",
@@ -298,7 +251,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     summary: "教程、代理、社交账号、流量服务、资料、无法识别商品等。",
     aliases: ["other", "教程", "代理", "社交账号", "资料"],
   },
-];
+].map(({ id, ...product }) => ({ id, slug: id, ...product }));
 
 const catalogById = new Map(canonicalCatalog.map((item) => [item.id, item]));
 const legacyCanonicalIdMap: Record<string, string> = {
@@ -420,11 +373,11 @@ function classifyByKeywords(title: string, context: OfferContext): CanonicalProd
   }
 
   if (isClaudeProduct(value)) {
-    if (matches(value, ["20x", "x20", "20×", "max 20", "max x20"])) {
+    if (matches(value, ["20x", "x20", "max 20", "max x20"])) {
       return getCanonicalProduct("claude-max-20x");
     }
 
-    if (matches(value, ["5x", "x5", "5×", "max 5", "max x5"])) {
+    if (matches(value, ["5x", "x5", "max 5", "max x5"])) {
       return getCanonicalProduct("claude-max-5x");
     }
 
@@ -492,37 +445,38 @@ function classifyByKeywords(title: string, context: OfferContext): CanonicalProd
   return getCanonicalProduct("other-product");
 }
 
+export function emptyProductGroup(product: CanonicalProduct): ProductGroup {
+  return {
+    ...product,
+    offers: [],
+    offerCount: 0,
+    inStockCount: 0,
+    outOfStockCount: 0,
+    lowestPrice: null,
+    lowestPriceLabel: "暂无有货价",
+    lowestPriceTone: "muted",
+    lowestOffer: null,
+    latestSeenAt: null,
+    anomalyFlags: [],
+  };
+}
+
 export function buildProductGroups(
   offers: RawOffer[],
   canonicalProducts: CanonicalProduct[] = canonicalCatalog,
 ): ProductGroup[] {
   const map = new Map<string, ProductGroup>();
-  const outOfStock = new Map<string, number>();
 
-  for (const offer of offers.filter((item) => !item.hidden)) {
+  for (const offer of offers) {
+    if (offer.hidden) continue;
     const product = resolveOfferProduct(offer, canonicalProducts);
     const available = isAvailable(offer);
     // Invalid / stale offers are not listed at all; out-of-stock ones are only counted (they live in the 缺货 section).
     if (!available && !isOutOfStockListing(offer)) continue;
 
-    const current =
-      map.get(product.id) ||
-      ({
-        ...product,
-        offers: [],
-        offerCount: 0,
-        inStockCount: 0,
-        outOfStockCount: 0,
-        lowestPrice: null,
-        lowestPriceLabel: "暂无价格",
-        lowestPriceTone: "muted",
-        lowestOffer: null,
-        latestSeenAt: null,
-        anomalyFlags: [],
-      } satisfies ProductGroup);
-
+    const current = map.get(product.id) ?? emptyProductGroup(product);
     if (available) current.offers.push(offer);
-    else outOfStock.set(product.id, (outOfStock.get(product.id) || 0) + 1);
+    else current.outOfStockCount++;
     map.set(product.id, current);
   }
 
@@ -530,26 +484,24 @@ export function buildProductGroups(
     product.offers.sort(compareOffers);
     product.offerCount = product.offers.length;
     product.inStockCount = product.offers.length;
-    product.outOfStockCount = outOfStock.get(product.id) || 0;
-    const displayLowestOffer = getDisplayLowestOffer(product.offers);
+    // Already sorted by availability, price and timestamp. Recheck expiry at display time.
+    const displayLowestOffer = product.offers.find(isAvailable) ?? null;
     const priceMeta = getOfferPriceMeta(displayLowestOffer);
 
     product.lowestOffer = displayLowestOffer;
     product.lowestPrice = displayLowestOffer?.price ?? null;
     product.lowestPriceLabel = priceMeta.label;
     product.lowestPriceTone = priceMeta.tone;
-    product.latestSeenAt = latestDate(
-      product.offers.map((offer) => offer.verifiedAt || offer.lastSeenAt || offer.capturedAt || offer.sourceUpdatedAt),
-    );
+    product.latestSeenAt = latestDate(product.offers.map(offerTimestamp));
     product.anomalyFlags = collectProductFlags(product);
   }
 
-  return Array.from(map.values()).sort((a, b) => {
-    const stockDelta = Number(b.inStockCount > 0) - Number(a.inStockCount > 0);
-    if (stockDelta !== 0) return stockDelta;
+  return Array.from(map.values()).sort(compareGroups);
+}
 
-    return (a.lowestPrice ?? Number.MAX_SAFE_INTEGER) - (b.lowestPrice ?? Number.MAX_SAFE_INTEGER);
-  });
+export function compareGroups(a: ProductGroup, b: ProductGroup): number {
+  const stockDelta = Number(b.inStockCount > 0) - Number(a.inStockCount > 0);
+  return stockDelta || (a.lowestPrice ?? Number.MAX_SAFE_INTEGER) - (b.lowestPrice ?? Number.MAX_SAFE_INTEGER);
 }
 
 export function compareOffers(a: RawOffer, b: RawOffer): number {
@@ -560,32 +512,7 @@ export function compareOffers(a: RawOffer, b: RawOffer): number {
     (a.price ?? Number.MAX_SAFE_INTEGER) - (b.price ?? Number.MAX_SAFE_INTEGER);
   if (priceDelta !== 0) return priceDelta;
 
-  const seenB = b.verifiedAt || b.lastSeenAt || b.capturedAt || b.sourceUpdatedAt || "";
-  const seenA = a.verifiedAt || a.lastSeenAt || a.capturedAt || a.sourceUpdatedAt || "";
-  return seenB.localeCompare(seenA);
-}
-
-export function isAvailable(offer: RawOffer): boolean {
-  if (offer.status === "out_of_stock") return false;
-  if (!hasUsablePrice(offer)) return false;
-  if (!offer.url) return false;
-  if (offer.effectiveStatus && ["unavailable", "stale", "failed"].includes(offer.effectiveStatus)) return false;
-  if (offer.freshnessStatus && ["expired", "failed"].includes(offer.freshnessStatus)) return false;
-  if (isExpired(offer.expiresAt)) return false;
-
-  return true;
-}
-
-/**
- * A valid offer the source marks out of stock: shown only in the collapsed 缺货 section, never in the main list,
- * lowest price or in-stock stats. Expired / stale / failed or unusable rows are invalid, not out of stock.
- */
-export function isOutOfStockListing(offer: RawOffer): boolean {
-  if (offer.hidden || offer.status !== "out_of_stock") return false;
-  if (!hasUsablePrice(offer) || !offer.url) return false;
-  if (offer.effectiveStatus && ["stale", "failed"].includes(offer.effectiveStatus)) return false;
-  if (offer.freshnessStatus && ["expired", "failed"].includes(offer.freshnessStatus)) return false;
-  return !isExpired(offer.expiresAt);
+  return (offerTimestamp(b) || "").localeCompare(offerTimestamp(a) || "");
 }
 
 export function getOfferPriceMeta(
@@ -598,31 +525,6 @@ export function getOfferPriceMeta(
   }
 
   return { label: "有货", tone: "good" };
-}
-
-function getDisplayLowestOffer(offers: RawOffer[]): RawOffer | null {
-  const displayPool = offers.filter((offer) => hasUsablePrice(offer) && isAvailable(offer));
-  if (!displayPool.length) return null;
-
-  return [...displayPool].sort((a, b) => {
-    const priceDelta = (a.price ?? Number.MAX_SAFE_INTEGER) - (b.price ?? Number.MAX_SAFE_INTEGER);
-    if (priceDelta !== 0) return priceDelta;
-
-    return compareOffers(a, b);
-  })[0] ?? null;
-}
-
-function hasUsablePrice(offer: RawOffer): offer is RawOffer & { price: number } {
-  return typeof offer.price === "number" && Number.isFinite(offer.price) && !isPlaceholderPrice(offer.price);
-}
-
-export function collectOfferFlags(offer: RawOffer): string[] {
-  const flags = new Set<string>();
-
-  if (!isAvailable(offer)) flags.add("缺货");
-  if (offer.tags.some((tag) => tag.includes("无质保"))) flags.add("无质保");
-
-  return Array.from(flags);
 }
 
 function collectProductFlags(product: ProductGroup): string[] {
@@ -650,12 +552,6 @@ function matches(value: string, needles: string[]): boolean {
   return needles.some((needle) => value.includes(needle.toLowerCase()));
 }
 
-function isExpired(value: string | null | undefined): boolean {
-  if (!value) return false;
-  const timestamp = new Date(value).getTime();
-  return Number.isFinite(timestamp) && timestamp <= Date.now();
-}
-
 function normalizeTitle(title: string): string {
   return title
     .toLowerCase()
@@ -676,11 +572,7 @@ function normalizeTags(tags: string[] | string | null | undefined): string {
 }
 
 function isSupportService(value: string): boolean {
-  if (matches(value, ["教程", "电话卡", "手机套餐", "代理服务", "并发数", "安装版", "安装教程", "登陆教程", "登录教程"])) {
-    return true;
-  }
-
-  return false;
+  return matches(value, ["教程", "电话卡", "手机套餐", "代理服务", "并发数", "安装版", "安装教程", "登陆教程", "登录教程"]);
 }
 
 function isVerificationService(value: string): boolean {
@@ -771,16 +663,16 @@ function isGeminiProduct(value: string): boolean {
 }
 
 function isGrokProduct(value: string): boolean {
-  return matches(value, ["grok", "supergrok"]);
+  return matches(value, ["grok"]);
 }
 
 function isChatGptProduct(value: string): boolean {
   if (matches(value, ["gemini", "claude", "grok"])) return false;
-  return matches(value, ["chatgpt", "gpt", "openai", "plus", "team", "business", "t5"]);
+  return matches(value, ["gpt", "openai", "plus", "team", "business", "t5"]);
 }
 
 function isAiSubscriptionOrAccountTitle(value: string): boolean {
-  if (!matches(value, ["chatgpt", "gpt", "openai", "claude", "gemini", "grok", "plus", "team", "business"])) {
+  if (!matches(value, ["gpt", "openai", "claude", "gemini", "grok", "plus", "team", "business"])) {
     return false;
   }
 
@@ -847,12 +739,12 @@ function isAmbiguousPlusPackage(value: string): boolean {
 
 function isChatGptPro20(value: string): boolean {
   if (matches(value, ["gemini", "claude"])) return false;
-  return matches(value, ["pro", "gpt pro", "chatgpt pro"]) && matches(value, ["20x", "x20", "20倍", "200刀", "200 美元", "200美元"]);
+  return matches(value, ["pro"]) && matches(value, ["20x", "x20", "20倍", "200刀", "200 美元", "200美元"]);
 }
 
 function isChatGptPro5(value: string): boolean {
   if (matches(value, ["gemini", "claude"])) return false;
-  return matches(value, ["pro", "gpt pro", "chatgpt pro"]) && matches(value, ["5x", "x5", "5倍", "100刀", "100 美元", "100美元"]);
+  return matches(value, ["pro"]) && matches(value, ["5x", "x5", "5倍", "100刀", "100 美元", "100美元"]);
 }
 
 function isChatGptTeam(value: string): boolean {
