@@ -1,3 +1,4 @@
+import { SiPet } from "@/components/SiPet";
 import { PriceExplorer } from "@/components/PriceExplorer";
 import { SubmissionFloater } from "@/components/SubmissionFloater";
 import { getExplorerData } from "@/lib/data";
@@ -12,6 +13,7 @@ export default async function Home() {
     <>
       <PriceExplorer data={data} />
       <SubmissionFloater />
+      <SiPet />
     </>
   );
 }
