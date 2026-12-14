@@ -39,3 +39,12 @@ textarea {
 a {
   text-decoration: none;
 }
+
+.explorer,
+.product-detail {
+  color-scheme: dark;
+  min-height: 100vh;
+  font: 14px/1.55 Manrope, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
