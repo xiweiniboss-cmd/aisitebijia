@@ -1,5 +1,6 @@
 import { AdminConsole } from "@/components/AdminConsole";
 import { getAdminSummary } from "@/lib/data";
+import "./admin.css";
 
 export const dynamic = "force-dynamic";
 
