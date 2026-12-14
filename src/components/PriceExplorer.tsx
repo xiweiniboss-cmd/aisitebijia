@@ -5,6 +5,7 @@ import {
   Layers3, LayoutGrid, List, Package, Plus, Search, SlidersHorizontal, Store, Table2, X,
 } from "lucide-react";
 import { useOffers } from "./useOffers";
+import { OptionalFeedbackLink } from "./OptionalFeedbackLink";
 import { OptionalSiPet } from "./OptionalSiPet";
 import { InteractiveProductShowcase } from "./InteractiveProductShowcase";
 import "./explorer.css";
@@ -14,7 +15,6 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode 
 import { sourceLabel, sourceSecondaryLabel } from "@/components/offerLabels";
 import { AppLogo } from "@/components/AppLogo";
 import { BrandIcon } from "@/components/BrandIcon";
-import { FeedbackLink } from "@/components/FeedbackLink";
 import {
   collectOfferFlags,
   inPriceRange,
@@ -150,7 +150,7 @@ export function PriceExplorer({ data }: { data: ExplorerData }) {
         <div className="explorer-width">
           <Link href="/" aria-label="可乐AI比价 首页"><AppLogo /></Link>
           <div className="explorer-links">
-            <FeedbackLink />
+            <OptionalFeedbackLink />
             <button onClick={() => window.dispatchEvent(new Event("open-submission-floater"))}>
               <Plus size={17} />提交渠道
             </button>
