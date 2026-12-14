@@ -446,7 +446,7 @@ function chunks<T>(items: T[], size: number): T[][] {
   return output;
 }
 
-export function toRawOfferRow(offer: RawOffer) {
+function toRawOfferRow(offer: RawOffer) {
   return {
     id: offer.id,
     source_id: offer.sourceId,
@@ -597,7 +597,7 @@ const DUJIAO_HOSTS = new Set([
   "ultra.makelove.cloud",
 ]);
 
-export async function parseSubmissionMetadata(rawUrl: string): Promise<{
+async function parseSubmissionMetadata(rawUrl: string): Promise<{
   url: string;
   parsedTitle: string | null;
   parsedMeta: Record<string, unknown>;

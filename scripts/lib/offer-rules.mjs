@@ -4,13 +4,11 @@
 import { isPriceDiffListing } from "./price-diff.mjs";
 
 // Account tiers where sub-¥1 prices are normal (普号 / free accounts sold in bulk).
-export const FREE_TIER_PRODUCT_IDS = new Set(["chatgpt-free-account", "claude-account", "grok-account"]);
-export const MIN_FREE_PRICE = 0.05; // ¥0.01-¥0.04 are placeholders even for free accounts
-export const MIN_PAID_PRICE = 1; // below ¥1 outside the free tier is a lure / placeholder price (引流价)
-export const MAX_PRICE = 50000;
-export const SOURCE_STALE_DAYS = 7; // the source itself has not touched the listing for a week
-
-export const INVALID_REASONS = ["no_url", "price_diff", "placeholder_price", "abnormal_high", "source_stale", "generic_link", "stale_ttl", "not_product", "wrong_tier"];
+const FREE_TIER_PRODUCT_IDS = new Set(["chatgpt-free-account", "claude-account", "grok-account"]);
+const MIN_FREE_PRICE = 0.05; // ¥0.01-¥0.04 are placeholders even for free accounts
+const MIN_PAID_PRICE = 1; // below ¥1 outside the free tier is a lure / placeholder price (引流价)
+const MAX_PRICE = 50000;
+const SOURCE_STALE_DAYS = 7; // the source itself has not touched the listing for a week
 
 // Title rules for listings that are not the product of their bucket (kept narrow on purpose):
 //  - guides sold as a download ("Claude 防封避坑指南") are not an account -> not_product
@@ -23,7 +21,7 @@ const CLAUDE_MAX_PRODUCTS = new Set(["claude-max-5x", "claude-max-20x"]);
 const SUASHUA_RE = /(^|[^非])速刷/;
 
 /** @returns {string|null} */
-export function titleInvalidReason(title, productId) {
+function titleInvalidReason(title, productId) {
   const t = String(title || "");
   const p = String(productId || "");
   if (GUIDE_RE.test(t)) return "not_product";
@@ -36,7 +34,7 @@ export function titleInvalidReason(title, productId) {
  * A link that cannot lead to one specific product: the bare shop homepage (no path, query or fragment).
  * Shared links (one URL used by several different products) are detected by the sync, see sharedUrlSet().
  */
-export function isGenericLink(url) {
+function isGenericLink(url) {
   try {
     const u = new URL(url);
     return (u.pathname === "/" || u.pathname === "") && !u.search && !u.hash;

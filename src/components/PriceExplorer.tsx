@@ -27,7 +27,7 @@ type SortMode = "available_price" | "price" | "updated" | "channels";
 type ViewMode = "cards" | "table";
 type ScopeMode = "products" | "offers";
 
-export type ExplorerInitialState = {
+type ExplorerInitialState = {
   query?: string;
   platform?: string;
   productType?: string;
@@ -70,24 +70,18 @@ const sortOptions = ["available_price", "price", "updated", "channels"] as const
 const viewOptions = ["cards", "table"] as const;
 const scopeOptions = ["products", "offers"] as const;
 
-export function PriceExplorer({
-  data,
-  initialState = {},
-}: {
-  data: ExplorerData;
-  initialState?: ExplorerInitialState;
-}) {
+export function PriceExplorer({ data }: { data: ExplorerData }) {
   const [filtersRestored, setFiltersRestored] = useState(false);
-  const [query, setQuery] = useState(initialState.query ?? "");
-  const [platform, setPlatform] = useState(initialState.platform ?? "全部");
-  const [productType, setProductType] = useState(initialState.productType ?? "全部");
-  const [stock, setStock] = useState(initialState.stock ?? "all");
-  const [sort, setSort] = useState<SortMode>(initialState.sort ?? "available_price");
-  const [minPrice, setMinPrice] = useState(initialState.minPrice ?? "");
-  const [maxPrice, setMaxPrice] = useState(initialState.maxPrice ?? "");
+  const [query, setQuery] = useState("");
+  const [platform, setPlatform] = useState("全部");
+  const [productType, setProductType] = useState("全部");
+  const [stock, setStock] = useState("all");
+  const [sort, setSort] = useState<SortMode>("available_price");
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [viewMode, setViewMode] = useState<ViewMode>(initialState.viewMode ?? "cards");
-  const [scopeMode, setScopeMode] = useState<ScopeMode>(initialState.scopeMode ?? "products");
+  const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [scopeMode, setScopeMode] = useState<ScopeMode>("products");
   const [offerResponse, setOfferResponse] = useState<OfferListResponse | null>(null);
   const [offersLoading, setOffersLoading] = useState(false);
   const [offersError, setOffersError] = useState<string | null>(null);
@@ -244,7 +238,7 @@ export function PriceExplorer({
         <div className="explorer-width">
           <Link href="/" aria-label="可乐AI比价 首页"><AppLogo /></Link>
           <div className="explorer-links">
-            <FeedbackLink compact />
+            <FeedbackLink />
             <button onClick={() => window.dispatchEvent(new Event("open-submission-floater"))}>
               <Plus size={17} />提交渠道
             </button>
@@ -616,14 +610,13 @@ function buildExplorerSearchParams({
 }
 
 function productSortPenalty(product: ExplorerProductSummary): number {
-  let penalty = 0;
   const text = `${product.displayName} ${product.platform} ${product.productType} ${product.spec}`.toLowerCase();
 
   if (product.platform === "其他" || product.productType === "其他" || text.includes("其他商品")) {
-    penalty += 200;
+    return 200;
   }
 
-  return penalty;
+  return 0;
 }
 
 function offerTimestamp(offer: RawOffer): string | null | undefined {

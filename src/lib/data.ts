@@ -97,10 +97,6 @@ type OfferListFilters = {
   limit?: number;
 };
 
-export async function getDashboardData(): Promise<DashboardData> {
-  return readDashboardData();
-}
-
 async function readDashboardData(includeReviewed = false): Promise<DashboardData> {
   const supabase = getSupabaseServerClient();
 
@@ -128,8 +124,6 @@ async function readDashboardData(includeReviewed = false): Promise<DashboardData
     for (const offer of offers) applyReviewedTier(offer);
     const dashboard = buildDashboard(offers, sources, products.length ? products : canonicalCatalog, true, remaining);
     if (!includeReviewed) dashboard.rawOffers = offers.filter((offer) => !isImportedSourceId(offer.sourceId));
-    dashboard.importedOfferCount = remaining.reduce((sum, stat) => sum + stat.offerCount, 0)
-      + offers.filter((offer) => isImportedSourceId(offer.sourceId) && isAvailable(offer)).length;
     return dashboard;
   } catch (error) {
     console.warn("Falling back to seed data because Supabase read failed:", error);
@@ -369,14 +363,13 @@ export async function getExplorerData(): Promise<ExplorerData> {
     generatedAt: dashboard.generatedAt,
     configured: dashboard.configured,
     products: dashboard.products.map(toExplorerProductSummary),
-    sources: dashboard.sources,
     // Main-list offers only (in stock); out-of-stock ones are counted per product in outOfStockCount.
     offerTotal: dashboard.products.reduce((sum, product) => sum + product.offerCount, 0),
   };
 }
 
 export async function getAdminSummary(): Promise<AdminSummary> {
-  const dashboard = await getDashboardData();
+  const dashboard = await readDashboardData();
   const supabase = getSupabaseServerClient();
 
   if (!supabase) {
@@ -411,12 +404,7 @@ export async function getAdminSummary(): Promise<AdminSummary> {
   };
 }
 
-export async function getProductGroup(id: string) {
-  const dashboard = await getDashboardData();
-  return dashboard.products.find((product) => product.id === id || product.slug === id) || null;
-}
-
-export async function getPublicProductGroup(id: string) {
+async function getPublicProductGroup(id: string) {
   const dashboard = await readDashboardData();
   return dashboard.products.find((product) => product.id === id || product.slug === id) || null;
 }
@@ -592,7 +580,6 @@ function buildDashboard(
     products: mergeImportedStats(buildProductGroups(offers, products), importedStats, products),
     sources,
     rawOffers: offers,
-    importedOfferCount: importedStats.reduce((sum, stat) => sum + stat.offerCount, 0),
   };
 }
 
@@ -659,7 +646,7 @@ function sourceLabel(offer: RawOffer): string {
   return offer.sourceStoreName || offer.sourceName || "未记录渠道";
 }
 
-export function mapSource(row: Record<string, unknown>): Source {
+function mapSource(row: Record<string, unknown>): Source {
   return {
     id: String(row.id),
     name: String(row.name || ""),
@@ -699,7 +686,7 @@ function normalizeCollectorKind(value: unknown): Source["collectorKind"] {
   return null;
 }
 
-export function mapRawOffer(row: Record<string, unknown>): RawOffer {
+function mapRawOffer(row: Record<string, unknown>): RawOffer {
   return {
     id: String(row.id),
     sourceId: row.source_id ? String(row.source_id) : null,
@@ -732,7 +719,7 @@ export function mapRawOffer(row: Record<string, unknown>): RawOffer {
   };
 }
 
-export function mapCanonicalProduct(row: Record<string, unknown>): CanonicalProduct {
+function mapCanonicalProduct(row: Record<string, unknown>): CanonicalProduct {
   return {
     id: String(row.id),
     slug: String(row.slug || row.id),

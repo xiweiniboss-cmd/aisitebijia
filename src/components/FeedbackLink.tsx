@@ -2,7 +2,7 @@ import { ExternalLink, MessageCircle } from "lucide-react";
 
 const feedbackUrl = "https://github.com/xiweiniboss-cmd/aisitebijia/issues";
 
-export function FeedbackLink({ compact = false }: { compact?: boolean }) {
+export function FeedbackLink() {
   return (
     <a
       href={feedbackUrl}
@@ -12,7 +12,7 @@ export function FeedbackLink({ compact = false }: { compact?: boolean }) {
       aria-label="前往 GitHub Issues 提交反馈"
     >
       <MessageCircle size={16} />
-      <span className={compact ? "hidden sm:inline" : undefined}>反馈</span>
+      <span className="hidden sm:inline">反馈</span>
       <ExternalLink size={14} className="hidden sm:block" />
     </a>
   );
