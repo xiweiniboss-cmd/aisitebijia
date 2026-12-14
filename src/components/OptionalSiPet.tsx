@@ -1,5 +1,4 @@
 import { Component, lazy, Suspense } from "react";
-import { readSession } from "./FeedbackLink";
 
 // Keep this inside the existing client entries. A separate RSC entry would
 // put another small chunk on the critical path for both pages.
@@ -20,7 +19,7 @@ export class OptionalSiPet extends Component {
     if (!this.state.mounted || this.state.failed) return null;
     return (
       <Suspense fallback={null}>
-        <SiPet readSession={readSession} />
+        <SiPet />
       </Suspense>
     );
   }
