@@ -420,6 +420,7 @@ async function hideMissingOffersAsDelisted(sourceId: string, seenOfferIds: strin
       .from("raw_offers")
       .update({
         hidden: true,
+        hidden_reason: "gone",
         status: "out_of_stock",
         source_status: "out_of_stock",
         effective_status: "unavailable",
@@ -429,6 +430,8 @@ async function hideMissingOffersAsDelisted(sourceId: string, seenOfferIds: strin
         failure_reason: "完整采集未再返回该商品，疑似已下架；如源站后续重新返回会自动恢复展示。",
         updated_at: checkedAt,
       })
+      .eq("source_id", sourceId)
+      .eq("hidden", false)
       .in("id", ids);
 
     if (updateError) throw updateError;
@@ -457,6 +460,7 @@ export function toRawOfferRow(offer: RawOffer) {
     tags: offer.tags,
     stock_count: offer.stockCount,
     hidden: offer.hidden ?? false,
+    ...(!offer.hidden ? { hidden_reason: null } : {}),
     canonical_product_id: offer.canonicalProductId,
     category_slug: offer.categorySlug,
     captured_at: offer.capturedAt,
