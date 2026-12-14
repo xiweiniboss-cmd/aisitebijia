@@ -51,7 +51,12 @@ function ChatImage({ auth, id }: { auth: Auth; id: number }) {
   return (
     <a href={src} target="_blank" rel="noreferrer" aria-label="查看图片">
       {/* eslint-disable-next-line @next/next/no-img-element -- private, authenticated blob URL */}
-      <img src={src} alt="聊天图片" />
+      <img src={src} alt="聊天图片" onLoad={(event) => {
+        // The private blob arrives after the message list has already scrolled.
+        const row = event.currentTarget.closest(".chat-row");
+        const log = row?.parentElement;
+        if (log && row === log.lastElementChild) log.scrollTop = log.scrollHeight;
+      }} />
     </a>
   );
 }
@@ -229,7 +234,7 @@ function Room({ initial, saveSession, onSent, threadStatus }: {
         {messages.map((m) => (
           <div key={m.id} className="chat-row" data-mine={(m.sender === "admin") === admin}>
             <small>{m.sender === "admin" ? "站长" : "管理员"} · {time(m.created_at)}</small>
-            <div>{m.att_type && <ChatImage auth={auth} id={m.id} />}{m.body}</div>
+            <div>{m.body}{m.att_type && <ChatImage auth={auth} id={m.id} />}</div>
           </div>
         ))}
       </div>
