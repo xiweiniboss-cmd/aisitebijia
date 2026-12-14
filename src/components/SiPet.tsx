@@ -1,0 +1,207 @@
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import "./si-pet.css";
+
+const storageKey = "si-pet:v1";
+type Dock = { left: boolean; heightRatio: number; folded: boolean };
+type Drag = { id: number; x: number; y: number; origin: DOMRect };
+
+function readDock(): Dock {
+  try {
+    const value = JSON.parse(localStorage.getItem(storageKey) || "null");
+    if (value && typeof value.left === "boolean" && typeof value.folded === "boolean"
+      && Number.isFinite(value.heightRatio) && value.heightRatio >= 0 && value.heightRatio <= 1) {
+      return value;
+    }
+  } catch {
+    // Safari may deny access to storage.
+  }
+  return { left: false, heightRatio: 1, folded: false };
+}
+
+function clamp(value: number, max: number) {
+  return Math.max(0, Math.min(value, max));
+}
+
+// Keep the full-size character between the search field and the first
+// control or price list on the chosen edge. A wide screen may have room
+// beside these elements, even when they fill the viewport vertically.
+function dockSpace(rect: DOMRect, x: number, width: number, height: number) {
+  const overlaps = (box: DOMRect) => box.right > x && box.left < x + width;
+  let top = rect.top;
+  let bottom = rect.bottom;
+  const search = document.querySelector(".explorer-search")?.getBoundingClientRect();
+  if (search && overlaps(search)) {
+    if (rect.bottom - search.bottom < height + 8 && search.top - top >= height + 8) {
+      bottom = search.top - 8;
+    } else {
+      top = Math.max(top, search.bottom + 8);
+    }
+  }
+  for (const element of document.querySelectorAll(
+    ".exhibit-switch, .pass-tools, .exhibit-info a, .catalog-platforms, .catalog-toolbar, .product-stats > div:first-child, .quotes",
+  )) {
+    const box = element.getBoundingClientRect();
+    if (overlaps(box)) bottom = Math.min(bottom, box.top - 8);
+  }
+  return { top, bottom };
+}
+
+export default function SiPet({ feedback }: { feedback: ReactNode }) {
+  const [dock, setDock] = useState(readDock);
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
+  const [crowded, setCrowded] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const folded = dock.folded || (crowded && !expanded);
+  const area = useRef<HTMLDivElement>(null);
+  const slot = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const drag = useRef<Drag | null>(null);
+  const moved = useRef(false);
+
+  function save(next: Dock) {
+    setDock(next);
+    setOpen(false);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {
+      // Keep the in-memory position when persistence is unavailable.
+    }
+  }
+
+  useLayoutEffect(() => {
+    const bounds = area.current;
+    const pet = slot.current;
+    if (!bounds || !pet) return;
+
+    // Measure the expanded footprint even when folded, so the automatic
+    // avatar doesn't oscillate between sizes as the price list scrolls by.
+    function place() {
+      if (!bounds || !pet || drag.current) return;
+      const rect = bounds.getBoundingClientRect();
+      const { offsetHeight: height, offsetWidth: width } = pet;
+      const x = dock.left ? rect.left : rect.right - width;
+      const { top, bottom } = dockSpace(rect, x, width, height);
+      const tight = bottom - top < height;
+      setCrowded(tight);
+      const size = folded ? 44 : height;
+      const limit = tight ? rect.bottom : bottom;
+
+      const preferred = rect.top + (rect.height - size) * dock.heightRatio;
+      pet.style.top = Math.min(limit - size, Math.max(top, preferred)) - rect.top + "px";
+      pet.style.left = (dock.left ? 0 : rect.width - (folded ? 44 : width)) + "px";
+    }
+
+    function scroll() {
+      setExpanded(false);
+      setOpen(false);
+      place();
+    }
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(bounds);
+    observer.observe(pet);
+    window.addEventListener("scroll", scroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", scroll);
+    };
+  }, [dock, folded, status]);
+
+  function closeBubble() {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    function close(event: KeyboardEvent) {
+      if (event.key === "Escape") closeBubble();
+    }
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [open]);
+
+  function start(event: PointerEvent<HTMLButtonElement>) {
+    if (!event.isPrimary || event.button !== 0 || !slot.current) return;
+    moved.current = false;
+    if (folded) return;
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+      drag.current = {
+        id: event.pointerId, x: event.clientX, y: event.clientY, origin: slot.current.getBoundingClientRect(),
+      };
+    } catch {
+      setStatus("failed");
+    }
+  }
+
+  function move(event: PointerEvent<HTMLButtonElement>) {
+    const from = drag.current;
+    if (from?.id !== event.pointerId || !area.current || !slot.current) return;
+    const dx = event.clientX - from.x;
+    const dy = event.clientY - from.y;
+    if (!moved.current && Math.hypot(dx, dy) < 6) return;
+    moved.current = true;
+    setOpen(false);
+    const rect = area.current.getBoundingClientRect();
+    slot.current.style.left = clamp(from.origin.left + dx - rect.left, rect.width - from.origin.width) + "px";
+    slot.current.style.top = clamp(from.origin.top + dy - rect.top, rect.height - from.origin.height) + "px";
+  }
+
+  function finish(event: PointerEvent<HTMLButtonElement>) {
+    if (drag.current?.id !== event.pointerId || !slot.current || !area.current) return;
+    drag.current = null;
+    if (!moved.current) return;
+    const rect = area.current.getBoundingClientRect();
+    const box = slot.current.getBoundingClientRect();
+    save({
+      left: box.left + box.width / 2 < rect.left + rect.width / 2,
+      heightRatio: clamp((box.top - rect.top) / Math.max(1, rect.height - box.height), 1),
+      folded: false,
+    });
+  }
+
+  if (status === "failed") return null;
+  return (
+    <div ref={area} className="si-area" data-ready={status === "ready"}>
+      <div ref={slot} className="si-pet" data-left={dock.left} data-crowded={crowded} data-folded={folded}>
+        <button ref={trigger} className="si-character" type="button"
+          aria-label={folded ? "展开桌宠祀" : "和祀对话，可拖动到屏幕两侧"}
+          aria-expanded={folded ? false : open}
+          onPointerDown={start} onPointerMove={move} onPointerUp={finish}
+          onLostPointerCapture={finish} onPointerCancel={finish}
+          onClick={(event) => {
+            if (event.detail && moved.current) return;
+            if (folded) {
+              setExpanded(true);
+              save({ ...dock, folded: false });
+            } else {
+              setOpen(!open);
+            }
+          }}>
+          <picture>
+            <source type="image/webp" srcSet="/pet/si.webp" />
+            <img loading="lazy" src="/pet/si.png" alt="" width="243" height="448" draggable={false}
+              onLoad={() => setStatus("ready")} onError={() => setStatus("failed")} />
+          </picture>
+        </button>
+        {!folded && (
+          <button className="si-fold" type="button" aria-label="收起桌宠祀"
+            onClick={() => {
+              save({ ...dock, folded: true });
+              trigger.current?.focus({ preventScroll: true });
+            }}>收起</button>
+        )}
+        {open && !folded && (
+          <div className="si-bubble" role="dialog" aria-label="祀的提示">
+            <strong>祀</strong>
+            <button type="button" aria-label="关闭提示" onClick={closeBubble}>×</button>
+            <p>博士，发现报价有误？<br />把商品和渠道告诉我吧。</p>
+            {feedback}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
