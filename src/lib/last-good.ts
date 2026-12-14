@@ -1,7 +1,11 @@
 import "server-only";
 
+import { after } from "next/server";
 import { isSupabaseConfigured } from "./env";
 
+const REFRESH_MS = 60_000;
+const MAX_FRESH_MS = 5 * 60_000;
+const refreshing = new Set<string>();
 const TTL_SECONDS = 6 * 60 * 60;
 // Filtered lists can be several MB each. Reserve the explorer separately so
 // arbitrary searches cannot evict it or grow the isolate without bound.
@@ -40,9 +44,10 @@ async function cacheUrl(key: string) {
 
 type Snapshot = { generatedAt: string };
 
-async function fallback<T extends Snapshot>(key: string): Promise<T | null> {
+async function readSnapshot<T extends Snapshot>(key: string): Promise<T | null> {
   const local = key === "explorer" ? explorer : lists.get(key);
   let latest: T | undefined = local ? JSON.parse(local) : undefined;
+  if (latest && Date.parse(latest.generatedAt) > Date.now() - REFRESH_MS) return latest;
   try {
     const cache = workerCache();
     const response = cache && await cache.match(await cacheUrl(key));
@@ -63,12 +68,37 @@ export async function readPublicData<T extends Snapshot>(
   // Demo reads never touch either cache, even if a previous snapshot exists.
   if (!isSupabaseConfigured()) return read();
 
+  // Only reuse the public summary and per-product lists on the normal path.
+  // Arbitrary searches keep their error-only fallback.
+  if (key === "explorer" || key.startsWith("product:")) {
+    const snapshot = await readSnapshot<T>(key);
+    if (snapshot) {
+      const age = Date.now() - Date.parse(snapshot.generatedAt);
+      if (age >= 0 && age < MAX_FRESH_MS) {
+        if (age >= REFRESH_MS && !refreshing.has(key)) {
+          // Keep I/O in its originating Worker request. Other requests can
+          // serve the snapshot without awaiting a cross-request promise.
+          refreshing.add(key);
+          after(refresh(key, read).finally(() => refreshing.delete(key)));
+        }
+        return snapshot;
+      }
+    }
+  }
+
+  return refresh(key, read);
+}
+
+async function refresh<T extends Snapshot>(
+  key: string,
+  read: () => Promise<T>,
+): Promise<(T & { stale?: boolean }) | null> {
   let result: T;
   try {
     result = await read();
   } catch (error) {
     console.warn(`Supabase ${key.split(":", 1)[0]} read failed:`, error);
-    const previous = await fallback<T>(key);
+    const previous = await readSnapshot<T>(key);
     return previous && { ...previous, stale: true };
   }
 

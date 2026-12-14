@@ -1,0 +1,83 @@
+// Run with the project's Node 24: node_modules/node/bin/node scripts/test-public-reads.mjs
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { mock } from "node:test";
+
+// Exercise the real Supabase client without network access or a database.
+process.env.NEXT_PUBLIC_SUPABASE_URL = "https://fixture.invalid";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "fixture";
+globalThis.background = [];
+registerHooks({
+  resolve(name, context, next) {
+    if (name === "server-only") return { shortCircuit: true, url: "data:text/javascript," };
+    if (name === "next/server") return {
+      shortCircuit: true, url: "data:text/javascript,export const after = p => globalThis.background.push(p)",
+    };
+    if (name.startsWith("./") && !name.endsWith(".ts") && context.parentURL?.includes("/src/lib/")) {
+      return next(name + ".ts", context);
+    }
+    return next(name, context);
+  },
+});
+
+mock.timers.enable({ apis: ["Date"], now: Date.now() });
+const rows = Array.from({ length: 2001 }, (_, i) => ({
+  id: String(i).padStart(4, "0"), source_title: "ChatGPT Plus", url: "https://example.org/",
+  price: i === 2000 ? 5 : i === 999 ? 1 : 30, status: i === 999 ? "out_of_stock" : "in_stock",
+  canonical_product_id: "chatgpt-plus",
+}));
+const cursors = [];
+const requests = [];
+globalThis.fetch = async (url) => {
+  const { pathname, searchParams: params } = new URL(url);
+  requests.push(pathname);
+  if (pathname.endsWith("/raw_offers") && params.get("order") === "id.asc") {
+    assert.equal(params.get("offset"), null);
+    const cursor = params.get("id");
+    cursors.push(cursor);
+    assert.ok(cursors.length <= 6, "unexpected repeat scan");
+    return Response.json(rows.filter(row => !cursor || row.id > cursor.slice(3)).slice(0, Number(params.get("limit"))));
+  }
+  return Response.json([]);
+};
+
+const { getExplorerData, getPublicProductSummary, listPublicProductOffers } = await import("../src/lib/data.ts");
+const { readPublicData } = await import("../src/lib/last-good.ts");
+const home = await getExplorerData();
+assert.equal(home.offerTotal, 2000);
+assert.deepEqual(cursors, [null, "gt.0999", "gt.1999"]);
+assert.ok(!requests.includes("/rest/v1/sources"));
+const count = requests.length;
+const { product } = await getPublicProductSummary("chatgpt-plus");
+assert.equal(product.lowestPrice, 5);
+assert.equal(product.outOfStockCount, 1);
+assert.equal(requests.length, count, "summary should reuse home");
+mock.timers.tick(1_000);
+const stock = await listPublicProductOffers(product.id);
+assert.equal(stock.generatedAt, home.generatedAt);
+assert.equal(stock.total, 2000);
+assert.equal(stock.offers[0].id, "2000");
+const oos = await listPublicProductOffers(product.id, "out_of_stock");
+assert.deepEqual(oos.offers.map(row => row.id), ["0999"]);
+assert.equal(cursors.length, 3, "detail should reuse the reviewed rows");
+const hits = requests.length;
+assert.deepEqual(await listPublicProductOffers(product.id), stock);
+assert.equal(requests.length, hits);
+
+mock.timers.tick(61_000);
+rows.at(-1).price = 4;
+const [a, b] = await Promise.all([getExplorerData(), getExplorerData()]);
+assert.equal(a.generatedAt, home.generatedAt);
+assert.equal(b.generatedAt, home.generatedAt);
+assert.equal(globalThis.background.length, 1);
+await Promise.all(globalThis.background);
+assert.equal(cursors.length, 6);
+assert.equal((await getPublicProductSummary(product.id)).product.lowestPrice, 4);
+
+mock.timers.tick(301_000);
+const fail = async () => { throw new Error("simulated outage"); };
+assert.equal((await readPublicData("explorer", fail)).stale, true);
+mock.timers.tick(6 * 3600_000);
+assert.equal(await readPublicData("explorer", fail), null);
+mock.timers.reset();
+console.log("Public read checks passed");
