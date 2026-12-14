@@ -144,6 +144,7 @@ export default function SiPet({ readSession }: { readSession: () => Session | nu
     const bounds = area.current;
     const pet = slot.current;
     if (!bounds || !pet) return;
+    const bubble = pet.querySelector<HTMLElement>(".si-bubble");
 
     // Measure the expanded footprint even when folded, so the automatic
     // avatar doesn't oscillate between sizes as the price list scrolls by.
@@ -163,9 +164,11 @@ export default function SiPet({ readSession }: { readSession: () => Session | nu
       if (folded) y = avoidActions(dock.left ? rect.left + 32 : rect.right - 32, y, rect.top, rect.bottom);
       pet.style.top = y - rect.top + "px";
       pet.style.left = (dock.left ? 0 : rect.width - (folded ? 44 : width)) + "px";
-      const bubble = pet.querySelector<HTMLElement>(".si-bubble");
       if (bubble) {
-        bubble.style.marginTop = Math.max(rect.top - y, Math.min(0, rect.bottom - y - bubble.offsetHeight)) + "px";
+        // The scroll's rollers extend 12px beyond the paper on both ends.
+        const edge = 12;
+        const paperTop = Math.min(y + edge, rect.bottom - bubble.offsetHeight - edge);
+        bubble.style.top = Math.max(rect.top + edge, paperTop) - y + "px";
       }
     }
 
@@ -178,6 +181,7 @@ export default function SiPet({ readSession }: { readSession: () => Session | nu
     const observer = new ResizeObserver(place);
     observer.observe(bounds);
     observer.observe(pet);
+    if (bubble) observer.observe(bubble);
     window.addEventListener("scroll", scroll, { passive: true });
     return () => {
       observer.disconnect();
@@ -273,15 +277,18 @@ export default function SiPet({ readSession }: { readSession: () => Session | nu
             }}>收起</button>
         )}
         {open && (!folded || unread > 0) && (
-          <div className="si-bubble" role="dialog" aria-label="祀的提示">
+          <div className="si-bubble si-scroll" role="dialog" aria-label="祀的提示">
+            <span className="si-ink" aria-hidden="true" />
             <strong>祀</strong>
             <button type="button" aria-label="关闭提示" onClick={closeBubble}>×</button>
             <p>{line}</p>
-            <small>{presence}</small>
-            <button className="si-chat" type="button" onClick={() => {
-              setOpen(false);
-              window.dispatchEvent(new Event("open-feedback-chat"));
-            }}>我需要反馈</button>
+            <div className="si-actions">
+              <small>{presence}</small>
+              <button className="si-chat" type="button" onClick={() => {
+                setOpen(false);
+                window.dispatchEvent(new Event("open-feedback-chat"));
+              }}>我需要反馈</button>
+            </div>
           </div>
         )}
       </div>

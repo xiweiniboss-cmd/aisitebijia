@@ -230,11 +230,20 @@ function Room({ initial, saveSession, onSent, threadStatus }: {
     <div className="chat-room">
       {!admin && <div className="chat-presence">{offline ? "暂时无法连线" : presence}</div>}
       <div className="chat-log" role="log" aria-label="消息记录" ref={list}>
-        {!admin && <p className="chat-welcome">管理员好，我是祀。报价不准、链接失效，或想推荐新渠道？发文字或截图就好，站长回来也能看到留言。</p>}
+        {!admin && (
+          <p className="chat-welcome si-scroll">
+            <span className="si-ink" aria-hidden="true" />
+            <strong>祀</strong>
+            管理员好，我是祀。报价有误、链接失效，或想推荐新渠道？发文字或截图就好。
+          </p>
+        )}
         {messages.map((m) => (
           <div key={m.id} className="chat-row" data-mine={(m.sender === "admin") === admin}>
             <small>{m.sender === "admin" ? "站长" : "管理员"} · {time(m.created_at)}</small>
-            <div>{m.body}{m.att_type && <ChatImage auth={auth} id={m.id} />}</div>
+            <div className={m.sender === "admin" ? "si-scroll" : "chat-user"}>
+              {m.sender === "admin" && <span className="si-ink" aria-hidden="true" />}
+              {m.body}{m.att_type && <ChatImage auth={auth} id={m.id} />}
+            </div>
           </div>
         ))}
       </div>
