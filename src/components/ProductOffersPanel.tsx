@@ -2,6 +2,7 @@
 
 import { ArrowUpRight, ArrowUpDown, ChevronDown, CircleOff, ListFilter } from "lucide-react";
 import { useOffers } from "./useOffers";
+import { OptionalSiPet } from "./OptionalSiPet";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { sourceLabel, sourceSecondaryLabel } from "@/components/offerLabels";
 import { isAvailable, offerTimestamp } from "@/lib/offers";
@@ -133,6 +134,7 @@ export function ProductOffersPanel({
           </details>
         )}
       </section>
+      <OptionalSiPet />
     </>
   );
 }
