@@ -40,6 +40,7 @@ type OfferListResponse = {
   total: number;
   limited: boolean;
   generatedAt: string;
+  stale?: boolean;
 };
 
 const platforms = ["全部", ...platformOptions] as const;
@@ -161,6 +162,7 @@ export function PriceExplorer({ data }: { data: ExplorerData }) {
           <div className="hero-copy">
             <div className="explorer-updated">
               <span />{!data.configured && "内置演示数据 · "}最近更新 <RelativeTime value={data.generatedAt} />
+              {(data.stale || (showingOffers && offerResponse?.stale)) && <small>数据可能不是最新</small>}
             </div>
             <h1>AI 订阅，一站比价</h1>
             <p>汇集多平台渠道报价，快速找到有货最低价。</p>

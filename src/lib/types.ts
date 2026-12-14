@@ -90,6 +90,7 @@ export type ExplorerProductSummary = Omit<ProductGroup, "offers"> & {
 };
 
 export type ExplorerData = {
+  stale?: boolean;
   generatedAt: string;
   configured: boolean;
   products: ExplorerProductSummary[];

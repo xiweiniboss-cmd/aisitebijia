@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { quoteResponse } from "@/app/api/quote-response";
 import { listPublicProductOffers } from "@/lib/data";
 
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 
 export async function GET(
   request: NextRequest,
@@ -11,9 +12,5 @@ export async function GET(
   const stock = request.nextUrl.searchParams.get("stock");
   const result = await listPublicProductOffers(id, stock);
 
-  return NextResponse.json(result, {
-    headers: {
-      "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
-    },
-  });
+  return quoteResponse(result);
 }

@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { quoteResponse } from "@/app/api/quote-response";
 import { listPublicOffers } from "@/lib/data";
 
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -18,11 +19,7 @@ export async function GET(request: NextRequest) {
     maxPrice,
   });
 
-  return NextResponse.json(result, {
-    headers: {
-      "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
-    },
-  });
+  return quoteResponse(result);
 }
 
 function parseNumberParam(value: string | null): number | null {

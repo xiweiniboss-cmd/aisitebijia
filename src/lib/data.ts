@@ -8,7 +8,7 @@ import {
 import { inPriceRange, isAvailable, isOutOfStockListing, offerTimestamp } from "./offers";
 import { PLACEHOLDER_PRICES } from "../../scripts/lib/offer-rules.mjs";
 import { IMPORT_SOURCE_IDS, isImportedSourceId, NOT_IMPORTED_FILTER } from "./import-sources";
-import { isSupabaseConfigured } from "./env";
+import { readPublicData } from "./last-good";
 import { seedRawOffers, seedSources } from "./sample-data";
 import { getSupabaseServerClient } from "./supabase";
 import type {
@@ -108,31 +108,26 @@ async function readDashboardData(includeReviewed = false): Promise<DashboardData
     return buildDashboard(seedRawOffers, seedSources, canonicalCatalog, false);
   }
 
-  try {
-    const [sourcesResult, offerRows, productsResult, importedStats] = await Promise.all([
-      supabase.from("sources").select("*").order("name"),
-      listVisibleRawOfferRows(),
-      supabase.from("canonical_products").select("*").eq("is_active", true),
-      listImportedProductStats(),
-    ]);
+  const [sourcesResult, offerRows, productsResult, importedStats] = await Promise.all([
+    supabase.from("sources").select("*").order("name"),
+    listVisibleRawOfferRows(),
+    supabase.from("canonical_products").select("*").eq("is_active", true),
+    listImportedProductStats(),
+  ]);
 
-    if (sourcesResult.error || productsResult.error) {
-      throw sourcesResult.error || productsResult.error;
-    }
-
-    const sources = (sourcesResult.data || []).map((row) => mapSourceRow(row, "dashboard"));
-    const offers = offerRows.map(mapRawOffer);
-    const products = (productsResult.data || []).map(mapCanonicalProduct);
-
-    const remaining = await subtractReviewedImports(importedStats, offers);
-    for (const offer of offers) applyReviewedTier(offer);
-    const dashboard = buildDashboard(offers, sources, products.length ? products : canonicalCatalog, true, remaining);
-    if (!includeReviewed) dashboard.rawOffers = offers.filter((offer) => !isImportedSourceId(offer.sourceId));
-    return dashboard;
-  } catch (error) {
-    console.warn("Falling back to seed data because Supabase read failed:", error);
-    return buildDashboard(seedRawOffers, seedSources, canonicalCatalog, isSupabaseConfigured());
+  if (sourcesResult.error || productsResult.error) {
+    throw sourcesResult.error || productsResult.error;
   }
+
+  const sources = (sourcesResult.data || []).map((row) => mapSourceRow(row, "dashboard"));
+  const offers = offerRows.map(mapRawOffer);
+  const products = (productsResult.data || []).map(mapCanonicalProduct);
+
+  const remaining = await subtractReviewedImports(importedStats, offers);
+  for (const offer of offers) applyReviewedTier(offer);
+  const dashboard = buildDashboard(offers, sources, products.length ? products : canonicalCatalog, true, remaining);
+  if (!includeReviewed) dashboard.rawOffers = offers.filter((offer) => !isImportedSourceId(offer.sourceId));
+  return dashboard;
 }
 
 // Keep public offer metadata consistent with its resolved group, without writing back.
@@ -179,10 +174,7 @@ async function listImportedProductStats(): Promise<ImportedProductStat[]> {
     p_source_ids: IMPORT_SOURCE_IDS,
   });
 
-  if (error) {
-    console.warn("imported_product_stats failed; imported offers hidden from summaries:", error);
-    return [];
-  }
+  if (error) throw error;
 
   return ((data || []) as Record<string, unknown>[]).map((row) => ({
     productId: String(row.canonical_product_id),
@@ -328,10 +320,7 @@ async function queryImportedOffers(
   }
 
   const { data, error, count } = await query.limit(limit);
-  if (error) {
-    console.warn("Imported offer query failed:", error);
-    return { rows: [], total: 0 };
-  }
+  if (error) throw error;
 
   const productById = new Map(products.map((product) => [product.id, product]));
   const fallback = productById.get("other-product") || products[0];
@@ -343,7 +332,11 @@ async function queryImportedOffers(
   return { rows, total: count ?? rows.length };
 }
 
-export async function getExplorerData(): Promise<ExplorerData> {
+export function getExplorerData() {
+  return readPublicData("explorer", readExplorerData);
+}
+
+async function readExplorerData(): Promise<ExplorerData> {
   const dashboard = await readDashboardData();
 
   return {
@@ -396,89 +389,86 @@ export async function getAdminSummary(): Promise<AdminSummary> {
   };
 }
 
-async function getPublicProductGroup(id: string) {
-  const dashboard = await readDashboardData();
-  return dashboard.products.find((product) => product.id === id || product.slug === id) || null;
-}
-
 export async function getPublicProductSummary(id: string) {
-  const product = await getPublicProductGroup(id);
-  return product ? toExplorerProductSummary(product) : null;
+  const data = await getExplorerData();
+  if (!data) return null;
+  const product = data.products.find((item) => item.id === id || item.slug === id);
+  // An older snapshot cannot establish that a product does not exist.
+  if (!product && data.stale) return null;
+  return { product, configured: data.configured, stale: data.stale };
 }
 
-export async function listPublicProductOffers(id: string, stock: string | null = null) {
+export function listPublicProductOffers(id: string, stock: string | null = null) {
   const section = stockSectionOf(stock);
+  return readPublicData(`product:${section}:${id}`, () => readProductOffers(id, section));
+}
+
+async function readProductOffers(id: string, section: StockSection) {
   const supabase = getSupabaseServerClient();
-
-  if (supabase) {
-    try {
-      const { data: productRows, error: productError } = await supabase
-        .from("canonical_products")
-        .select("*")
-        .eq("is_active", true);
-      if (productError) throw productError;
-
-      const products = (productRows || []).map(mapCanonicalProduct);
-      const product =
-        products.find((item) => item.id === id || item.slug === id) ||
-        canonicalCatalog.find((item) => item.id === id || item.slug === id);
-
-      if (!product) {
-        return {
-          offers: [],
-          total: 0,
-          section,
-          generatedAt: new Date().toISOString(),
-        };
-      }
-
-      const importedQuery = applyImportedStockSection(
-        remainingImports("exact").eq("canonical_product_id", product.id),
-        section,
-      )
-        .order("price", { ascending: true, nullsFirst: false })
-        .limit(IMPORTED_PRODUCT_OFFER_LIMIT);
-
-      const [
-        offerRows,
-        { data: importedRows, error: importedError, count: importedCount },
-      ] = await Promise.all([listVisibleRawOfferRows(), importedQuery]);
-      if (importedError) console.warn("Imported product offers query failed:", importedError);
-
-      const collected = (offerRows || [])
-        .map(mapRawOffer)
-        .map(applyReviewedTier)
-        .filter((offer) => resolveOfferProduct(offer, products.length ? products : canonicalCatalog).id === product.id)
-        .filter((offer) => (section === "out_of_stock" ? isOutOfStockListing(offer) : isAvailable(offer)));
-      // Only rows outside the review set still use the stored product id.
-      const imported = importedError ? [] : (importedRows || []).map(mapRawOffer);
-      const offers = [...collected, ...imported].sort(compareOffers).slice(0, PUBLIC_OFFER_LIMIT);
-
-      return {
-        offers,
-        total: collected.length + (importedError ? 0 : importedCount ?? imported.length),
-        section,
-        generatedAt: new Date().toISOString(),
-      };
-    } catch (error) {
-      console.warn("Falling back to cached product offers because Supabase read failed:", error);
-    }
+  if (!supabase) {
+    const dashboard = await readDashboardData();
+    const product = dashboard.products.find((item) => item.id === id || item.slug === id);
+    const offers = (product?.offers ?? []).filter(
+      (offer) => product && resolveOfferProduct(offer, canonicalCatalog).id === product.id && section === "available",
+    );
+    return { offers, total: offers.length, section, generatedAt: dashboard.generatedAt };
   }
 
-  const product = await getPublicProductGroup(id);
-  const offers = (product?.offers ?? []).filter(
-    (offer) => product && resolveOfferProduct(offer, canonicalCatalog).id === product.id && section === "available",
-  );
+  const { data: productRows, error: productError } = await supabase
+    .from("canonical_products")
+    .select("*")
+    .eq("is_active", true);
+  if (productError) throw productError;
+
+  const products = (productRows || []).map(mapCanonicalProduct);
+  const product =
+    products.find((item) => item.id === id || item.slug === id) ||
+    canonicalCatalog.find((item) => item.id === id || item.slug === id);
+
+  if (!product) {
+    return {
+      offers: [],
+      total: 0,
+      section,
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  const importedQuery = applyImportedStockSection(
+    remainingImports("exact").eq("canonical_product_id", product.id),
+    section,
+  )
+    .order("price", { ascending: true, nullsFirst: false })
+    .limit(IMPORTED_PRODUCT_OFFER_LIMIT);
+
+  const [
+    offerRows,
+    { data: importedRows, error: importedError, count: importedCount },
+  ] = await Promise.all([listVisibleRawOfferRows(), importedQuery]);
+  if (importedError) throw importedError;
+
+  const collected = (offerRows || [])
+    .map(mapRawOffer)
+    .map(applyReviewedTier)
+    .filter((offer) => resolveOfferProduct(offer, products.length ? products : canonicalCatalog).id === product.id)
+    .filter((offer) => (section === "out_of_stock" ? isOutOfStockListing(offer) : isAvailable(offer)));
+  // Only rows outside the review set still use the stored product id.
+  const imported = (importedRows || []).map(mapRawOffer);
+  const offers = [...collected, ...imported].sort(compareOffers).slice(0, PUBLIC_OFFER_LIMIT);
 
   return {
     offers,
-    total: offers.length,
+    total: collected.length + (importedCount ?? imported.length),
     section,
     generatedAt: new Date().toISOString(),
   };
 }
 
-export async function listPublicOffers(filters: OfferListFilters = {}) {
+export function listPublicOffers(filters: OfferListFilters = {}) {
+  return readPublicData(`offers:${JSON.stringify(filters)}`, () => readOffers(filters));
+}
+
+async function readOffers(filters: OfferListFilters) {
   const dashboard = await readDashboardData(true);
   const products = dashboard.products.map(toExplorerProductSummary);
   const normalizedQuery = (filters.query || "").trim().toLowerCase();
