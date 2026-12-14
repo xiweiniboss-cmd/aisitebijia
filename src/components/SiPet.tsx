@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
-import type { Session } from "./FeedbackLink";
+import type { ChatStatus } from "./FeedbackLink";
 import { SiIdle } from "./SiIdle";
 import "./si-pet.css";
 
@@ -70,7 +70,7 @@ function avoidActions(x: number, y: number, top: number, bottom: number) {
   return y;
 }
 
-export default function SiPet({ readSession }: { readSession: () => Session | null }) {
+export default function SiPet() {
   const [line, setLine] = useState(lines[0]);
   const [unread, setUnread] = useState(0);
   const [presence, setPresence] = useState("正在连线…");
@@ -87,50 +87,37 @@ export default function SiPet({ readSession }: { readSession: () => Session | nu
   const drag = useRef<Drag | null>(null);
   const moved = useRef(false);
 
+  // FeedbackLink owns the status poll (only once a visitor has written).
+  // The pet just mirrors it and asks for fresh presence when its bubble opens.
   useEffect(() => {
-    if (status !== "ready") return;
     let previous = 0;
-    let pending: AbortController | undefined;
-    async function refresh() {
-      pending?.abort();
-      if (document.hidden || document.querySelector(".chat-sheet[open]")) return;
-      const session = readSession();
-      pending = new AbortController();
-      try {
-        const response = await fetch("/api/chat/status" + (session ? "?sessionId=" + encodeURIComponent(session.sessionId) : ""), {
-          headers: session ? { "x-chat-token": session.token } : {},
-          cache: "no-store", signal: pending.signal,
-        });
-        if (!response.ok) throw new Error();
-        const data = await response.json();
-        setPresence(data.presence);
-        setUnread(data.unread);
-        if (data.unread > previous) {
-          setLine("管理员，站长回复你啦！");
-          setOpen(true);
-        }
-        previous = data.unread;
-      } catch (error) {
-        if (!(error instanceof Error && error.name === "AbortError")) setPresence("暂时无法连线");
+    function onStatus(event: Event) {
+      const detail = (event as CustomEvent<ChatStatus>).detail;
+      if (!detail) return;
+      setPresence(detail.presence);
+      setUnread(detail.unread);
+      if (detail.unread > previous) {
+        setLine("管理员，站长回复你啦！");
+        setOpen(true);
       }
+      previous = detail.unread;
     }
     function onChat() {
       setOpen(false);
       setUnread(0);
       previous = 0;
-      void refresh();
     }
-    const timer = setInterval(refresh, 25000);
-    void refresh();
-    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("feedback-status", onStatus);
     window.addEventListener("feedback-visibility", onChat);
     return () => {
-      clearInterval(timer);
-      pending?.abort();
-      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("feedback-status", onStatus);
       window.removeEventListener("feedback-visibility", onChat);
     };
-  }, [readSession, status]);
+  }, []);
+
+  useEffect(() => {
+    if (open) window.dispatchEvent(new Event("feedback-status-refresh"));
+  }, [open]);
 
   function save(next: Dock) {
     setDock(next);

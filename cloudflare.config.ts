@@ -16,6 +16,11 @@ export default defineConfig({
     triggers: [triggers.scheduled({ schedule: "0 2 * * *" }), triggers.scheduled({ schedule: "17 * * * *" })],
     env: {
       ASSETS: bindings.assets(),
+      // Shared with the parse sites (live chat + rate counters). Schema lives in
+      // xiweiniboss-cmd/allfeedback shared/migrations; this Worker never migrates it.
+      PARSE_DB: bindings.d1({ id: "70f93ce3-4631-4987-ab6b-54188a73a134", name: "parse_log" }),
+      // Chat attachments are stored under chat/<sessionId>/ like the parse sites.
+      FEEDBACK_BUCKET: bindings.r2({ name: "xhs-feedback-files" }),
     },
     // Keep the site on its single workers.dev URL (cf deploy otherwise enables per-version Preview URLs).
     previewUrls: false,
