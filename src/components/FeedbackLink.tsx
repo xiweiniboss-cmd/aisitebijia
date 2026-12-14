@@ -1,6 +1,6 @@
 import { ExternalLink, MessageCircle } from "lucide-react";
 
-const feedbackUrl = "https://github.com/xiweiniboss-cmd/aisitebijia/issues";
+export const feedbackUrl = "https://github.com/xiweiniboss-cmd/aisitebijia/issues";
 
 export function FeedbackLink() {
   return (

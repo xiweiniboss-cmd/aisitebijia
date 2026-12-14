@@ -1,3 +1,4 @@
+import { SiPet } from "@/components/SiPet";
 import { productTypeLabel } from "@/lib/offers";
 import { BadgeCheck, CircleOff, Clock3, Store, Tags, type LucideIcon } from "lucide-react";
 import { cache } from "react";
@@ -72,6 +73,7 @@ export default async function ProductDetail({ params }: DetailProps) {
           免责声明：本站仅聚合公开采集或审核通过的报价信息，不参与交易，实际价格、库存、质保和售后规则以原平台为准。
         </p>
       </div>
+      <SiPet />
     </main>
   );
 }
