@@ -1,31 +1,15 @@
-import { getAdminPasswordFromRequest, upsertRawOffer } from "@/lib/admin";
-import { requireAdminPassword } from "@/lib/env";
+import { upsertRawOffer } from "@/lib/admin";
+import { adminAction } from "@/lib/admin-action";
 import { z } from "zod";
+import { offerSchema } from "@/lib/crawl-log";
 
-const schema = z.object({
-  sourceName: z.string().min(1),
-  sourceUrl: z.string().url(),
-  sourceStoreName: z.string().optional(),
-  sourceTitle: z.string().min(1),
+const schema = offerSchema.omit({ sourceId: true }).extend({
   price: z.coerce.number().nonnegative().nullable().optional(),
   currency: z.string().default("CNY"),
   status: z.enum(["in_stock", "low_stock", "out_of_stock", "unknown"]).default("unknown"),
-  url: z.string().url(),
-  tags: z.array(z.string()).optional(),
   stockCount: z.coerce.number().int().nullable().optional(),
 });
 
-export async function POST(request: Request) {
-  try {
-    requireAdminPassword(getAdminPasswordFromRequest(request));
-    const payload = schema.parse(await request.json());
-    const offer = await upsertRawOffer(payload);
-
-    return Response.json({ ok: true, offer });
-  } catch (error) {
-    return Response.json(
-      { ok: false, message: error instanceof Error ? error.message : "保存失败。" },
-      { status: error instanceof z.ZodError ? 400 : 500 },
-    );
-  }
-}
+export const POST = adminAction(schema, "保存失败。", async (payload) => ({
+  offer: await upsertRawOffer(payload),
+}));

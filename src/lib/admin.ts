@@ -138,29 +138,15 @@ export async function deleteSource(input: {
   return { deletedOfferCount };
 }
 
-export async function upsertRawOffer(input: OfferInput & { sourceId?: string | null }): Promise<RawOffer> {
-  const supabase = getSupabaseServerClient();
-  if (!supabase) throw new Error("Supabase 尚未配置，无法保存报价。");
-
-  await ensureCanonicalProducts(supabase);
-
-  const sourceId = input.sourceId || slugify(input.sourceName || input.sourceUrl);
-  const source = await upsertSource({
-    id: sourceId,
-    name: input.sourceName,
-    entryUrl: input.sourceUrl,
-    collectionMethod: "manual",
-    notes: "由后台调试补录或采集助手自动创建。",
-  });
-
+function buildRawOffer(input: OfferInput, sourceId: string, method: CollectionMethod): RawOffer {
   const now = new Date().toISOString();
   const tags = parseTags(input.tags || "");
   const status = normalizeStatus(input.status || "");
-  const trustFields = freshnessFields({ method: "manual", status, verifiedAt: now });
+  const trustFields = freshnessFields({ method, status, verifiedAt: now });
   const canonical = classifyOffer(input.sourceTitle, { tags });
-  const offer: RawOffer = {
+  return {
     id: rawOfferInputId(input),
-    sourceId: sourceId || source.id,
+    sourceId,
     sourceName: input.sourceName,
     sourceStoreName: input.sourceStoreName || input.sourceName,
     sourceTitle: input.sourceTitle,
@@ -183,7 +169,24 @@ export async function upsertRawOffer(input: OfferInput & { sourceId?: string | n
     effectiveStatus: trustFields.effective_status,
     freshnessStatus: trustFields.freshness_status,
   };
+}
 
+export async function upsertRawOffer(input: OfferInput): Promise<RawOffer> {
+  const supabase = getSupabaseServerClient();
+  if (!supabase) throw new Error("Supabase 尚未配置，无法保存报价。");
+
+  await ensureCanonicalProducts(supabase);
+
+  const sourceId = input.sourceId || slugify(input.sourceName || input.sourceUrl);
+  const source = await upsertSource({
+    id: sourceId,
+    name: input.sourceName,
+    entryUrl: input.sourceUrl,
+    collectionMethod: "manual",
+    notes: "由后台调试补录或采集助手自动创建。",
+  });
+
+  const offer = buildRawOffer(input, sourceId || source.id, "manual");
   const { error } = await supabase.from("raw_offers").upsert(toRawOfferRow(offer));
   if (error) throw error;
 
@@ -219,39 +222,7 @@ export async function upsertRawOffers(
       sourceCache.set(sourceKey, sourcePromise);
     }
     const source = await sourcePromise;
-    const now = new Date().toISOString();
-    const status = normalizeStatus(offer.status || "");
-    const tags = parseTags(offer.tags || "");
-    const canonical = classifyOffer(offer.sourceTitle, { tags });
-    const trustFields = freshnessFields({ method: collectionMethod, status, verifiedAt: now });
-
-    rows.push(
-      toRawOfferRow({
-        id: rawOfferInputId(offer),
-        sourceId: source.id,
-        sourceName: offer.sourceName,
-        sourceStoreName: offer.sourceStoreName || offer.sourceName,
-        sourceTitle: offer.sourceTitle,
-        price: offer.price ?? null,
-        currency: offer.currency || "CNY",
-        status,
-        url: offer.url,
-        tags,
-        stockCount: offer.stockCount ?? null,
-        hidden: false,
-        canonicalProductId: canonical.id,
-        categorySlug: canonical.platform,
-        capturedAt: now,
-        sourceUpdatedAt: now,
-        lastSeenAt: now,
-        verifiedAt: now,
-        expiresAt: trustFields.expires_at,
-        sourcePriority: trustFields.source_priority,
-        confidence: trustFields.confidence,
-        effectiveStatus: trustFields.effective_status,
-        freshnessStatus: trustFields.freshness_status,
-      }),
-    );
+    rows.push(toRawOfferRow(buildRawOffer(offer, source.id, collectionMethod)));
   }
 
   if (!rows.length) return 0;
@@ -262,7 +233,10 @@ export async function upsertRawOffers(
   return rows.length;
 }
 
-async function ensureCanonicalProducts(supabase: NonNullable<ReturnType<typeof getSupabaseServerClient>>) {
+export async function ensureCanonicalProducts(
+  supabase: NonNullable<ReturnType<typeof getSupabaseServerClient>>,
+  updatedAt?: string,
+) {
   const { error } = await supabase.from("canonical_products").upsert(
     canonicalCatalog.map((product) => ({
       id: product.id,
@@ -274,7 +248,7 @@ async function ensureCanonicalProducts(supabase: NonNullable<ReturnType<typeof g
       summary: product.summary,
       aliases: product.aliases,
       is_active: true,
-      updated_at: new Date().toISOString(),
+      updated_at: updatedAt ?? new Date().toISOString(),
     })),
   );
 
@@ -439,7 +413,7 @@ async function hideMissingOffersAsDelisted(sourceId: string, seenOfferIds: strin
   }
 }
 
-function chunks<T>(items: T[], size: number): T[][] {
+export function chunks<T>(items: T[], size: number): T[][] {
   const output: T[][] = [];
   for (let index = 0; index < items.length; index += size) {
     output.push(items.slice(index, index + size));
@@ -510,14 +484,15 @@ function mapSubmissionRow(row: Record<string, unknown>): ChannelSubmission {
   };
 }
 
-function mapSourceRow(row: Record<string, unknown>): Source {
+export function mapSourceRow(row: Record<string, unknown>, reader: "dashboard" | "admin" = "admin"): Source {
   return {
     id: String(row.id),
     name: String(row.name || ""),
     baseUrl: row.base_url ? String(row.base_url) : null,
     entryUrl: String(row.entry_url || row.base_url || ""),
-    collectionMethod: String(row.collection_method || "http") as CollectionMethod,
-    collectorKind: normalizeCollectorKind(row.collector_kind),
+    collectionMethod: String(row.collection_method || (reader === "dashboard" ? "manual" : "http")) as CollectionMethod,
+    // Dashboard reads use strict matching. Admin edits historically trim the stored kind.
+    collectorKind: reader === "dashboard" ? collectorKind(row.collector_kind) : normalizeCollectorKind(row.collector_kind),
     enabled: Boolean(row.enabled),
     notes: row.notes ? String(row.notes) : null,
     healthStatus: row.health_status ? String(row.health_status) as Source["healthStatus"] : null,
@@ -945,10 +920,7 @@ export async function listSubmissions(status: SubmissionStatus = "pending"): Pro
   return (data || []).map(mapSubmissionRow);
 }
 
-export async function recordSubmissionProbeResult(
-  id: string,
-  result: SubmissionProbeResult,
-): Promise<ChannelSubmission> {
+async function readPendingSubmission(id: string) {
   const supabase = getSupabaseServerClient();
   if (!supabase) throw new Error("Supabase 尚未配置。");
 
@@ -962,18 +934,20 @@ export async function recordSubmissionProbeResult(
   if (row.status !== "pending") throw new Error("该提交已被处理。");
 
   const submission = mapSubmissionRow(row);
+  return { supabase, submission };
+}
+
+export async function recordSubmissionProbeResult(
+  id: string,
+  result: SubmissionProbeResult,
+): Promise<ChannelSubmission> {
+  const { submission } = await readPendingSubmission(id);
   const checkedAt = new Date().toISOString();
   const success = result.status === "success" && Number(result.offerCount || 0) > 0;
   const collectorKind = normalizeCollectorKind(result.kind) || normalizeCollectorKind(submission.parsedMeta.suggested_collector_kind);
   const runtimeIssue = !success && isRuntimeCollectionIssue(result.message || "");
   const knownCollector = collectorKind && collectorKind !== "browser" && collectorKind !== "unsupported";
-  const supportStatus = success
-    ? "probe_success"
-    : runtimeIssue && knownCollector
-      ? "known_collector_probe_failed"
-      : knownCollector
-        ? "known_collector_probe_failed"
-        : "needs_collector";
+  const supportStatus = success ? "probe_success" : knownCollector ? "known_collector_probe_failed" : "needs_collector";
   const supportReason = success
     ? `试采集成功，识别到 ${Number(result.offerCount || 0)} 条报价。`
     : runtimeIssue && knownCollector
@@ -989,33 +963,11 @@ export async function recordSubmissionProbeResult(
     support_reason: supportReason,
   };
 
-  const { data: updated, error: updateError } = await supabase
-    .from("channel_submissions")
-    .update({ parsed_meta: nextMeta })
-    .eq("id", id)
-    .eq("status", "pending")
-    .select("*")
-    .maybeSingle();
-  if (updateError) throw updateError;
-  if (!updated) throw new Error("提交记录不存在或已被处理。");
-
-  return mapSubmissionRow(updated);
+  return updatePendingSubmission(id, { parsed_meta: nextMeta });
 }
 
 export async function markSubmissionCollectorTodo(id: string, note?: string | null): Promise<ChannelSubmission> {
-  const supabase = getSupabaseServerClient();
-  if (!supabase) throw new Error("Supabase 尚未配置。");
-
-  const { data: row, error } = await supabase
-    .from("channel_submissions")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
-  if (error) throw error;
-  if (!row) throw new Error("提交记录不存在。");
-  if (row.status !== "pending") throw new Error("该提交已被处理。");
-
-  const submission = mapSubmissionRow(row);
+  const { submission } = await readPendingSubmission(id);
   const todoAt = new Date().toISOString();
   const reason = note?.trim() || "当前没有可用自动采集器，需要补解析脚本后重新试采集。";
   const nextMeta = {
@@ -1027,20 +979,7 @@ export async function markSubmissionCollectorTodo(id: string, note?: string | nu
     support_reason: reason,
   };
 
-  const { data: updated, error: updateError } = await supabase
-    .from("channel_submissions")
-    .update({
-      parsed_meta: nextMeta,
-      reviewer_note: reason,
-    })
-    .eq("id", id)
-    .eq("status", "pending")
-    .select("*")
-    .maybeSingle();
-  if (updateError) throw updateError;
-  if (!updated) throw new Error("提交记录不存在或已被处理。");
-
-  return mapSubmissionRow(updated);
+  return updatePendingSubmission(id, { parsed_meta: nextMeta, reviewer_note: reason });
 }
 
 export async function approveSubmission(
@@ -1051,30 +990,18 @@ export async function approveSubmission(
     collectorKind?: CollectorKind | null;
   } = {},
 ): Promise<{ submission: ChannelSubmission; source: Source; importedOfferCount: number; matchedExistingSource: boolean }> {
-  const supabase = getSupabaseServerClient();
-  if (!supabase) throw new Error("Supabase 尚未配置。");
-
-  const { data: row, error } = await supabase
-    .from("channel_submissions")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
-  if (error) throw error;
-  if (!row) throw new Error("提交记录不存在。");
-  if (row.status !== "pending") throw new Error("该提交已被处理。");
-
-  const submission = mapSubmissionRow(row);
-  const canonicalSourceUrl = getCanonicalSourceUrl(submission.parsedMeta) || submission.url;
+  const { supabase, submission } = await readPendingSubmission(id);
+  const canonicalSourceUrl = stringValue(submission.parsedMeta.canonical_source_url) || submission.url;
   const baseUrl = deriveBaseUrl(canonicalSourceUrl);
   const suggestedMethod = getSuggestedCollectionMethod(submission.parsedMeta);
-  const suggestedCollectorKind = getSuggestedCollectorKind(submission.parsedMeta);
+  const suggestedCollectorKind = normalizeCollectorKind(submission.parsedMeta.suggested_collector_kind);
   const selectedCollectorKind = overrides.collectorKind || suggestedCollectorKind;
-  const suggestedId = getSuggestedSourceId(submission.parsedMeta);
+  const suggestedId = stringValue(submission.parsedMeta.suggested_source_id);
   const existingSource = suggestedId ? await getSourceById(suggestedId) : null;
   const fallbackName =
     overrides.name?.trim() ||
     submission.name ||
-    getSuggestedSourceName(submission.parsedMeta) ||
+    stringValue(submission.parsedMeta.suggested_source_name) ||
     submission.parsedTitle ||
     (baseUrl ? new URL(baseUrl).host : submission.url);
 
@@ -1167,16 +1094,20 @@ export async function approveSubmission(
 }
 
 export async function rejectSubmission(id: string, note?: string | null): Promise<ChannelSubmission> {
+  return updatePendingSubmission(id, {
+    status: "rejected",
+    reviewer_note: note?.trim() || null,
+    reviewed_at: new Date().toISOString(),
+  });
+}
+
+async function updatePendingSubmission(id: string, changes: Record<string, unknown>) {
   const supabase = getSupabaseServerClient();
   if (!supabase) throw new Error("Supabase 尚未配置。");
 
   const { data, error } = await supabase
     .from("channel_submissions")
-    .update({
-      status: "rejected",
-      reviewer_note: note?.trim() || null,
-      reviewed_at: new Date().toISOString(),
-    })
+    .update(changes)
     .eq("id", id)
     .eq("status", "pending")
     .select("*")
@@ -1239,33 +1170,11 @@ function getStoredProbeResult(meta: Record<string, unknown>): SubmissionProbeRes
     : null;
 }
 
-function getSuggestedSourceName(meta: Record<string, unknown>): string | null {
-  return typeof meta.suggested_source_name === "string" && meta.suggested_source_name.trim()
-    ? meta.suggested_source_name.trim()
-    : null;
-}
-
-function getSuggestedSourceId(meta: Record<string, unknown>): string | null {
-  return typeof meta.suggested_source_id === "string" && meta.suggested_source_id.trim()
-    ? meta.suggested_source_id.trim()
-    : null;
-}
-
-function getCanonicalSourceUrl(meta: Record<string, unknown>): string | null {
-  return typeof meta.canonical_source_url === "string" && meta.canonical_source_url.trim()
-    ? meta.canonical_source_url.trim()
-    : null;
-}
-
 function getSuggestedCollectionMethod(meta: Record<string, unknown>): CollectionMethod | null {
   const value = typeof meta.suggested_collection_method === "string" ? meta.suggested_collection_method : "";
   return value === "public_json" || value === "browser" || value === "http" || value === "manual"
     ? value
     : null;
-}
-
-function getSuggestedCollectorKind(meta: Record<string, unknown>): CollectorKind | null {
-  return normalizeCollectorKind(meta.suggested_collector_kind);
 }
 
 function stringValue(value: unknown): string | null {

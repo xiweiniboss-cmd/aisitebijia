@@ -1,7 +1,6 @@
 import "server-only";
-import { collectorKind } from "../../scripts/lib/collectors.mjs";
 
-import { listSubmissions } from "./admin";
+import { listSubmissions, mapSourceRow } from "./admin";
 import { buildProductGroups, canonicalCatalog, getOfferPriceMeta, isAvailable, isOutOfStockListing, resolveOfferProduct } from "./catalog";
 import { PLACEHOLDER_PRICES } from "../../scripts/lib/offer-rules.mjs";
 import { IMPORT_SOURCE_IDS, isImportedSourceId, NOT_IMPORTED_FILTER } from "./import-sources";
@@ -117,7 +116,7 @@ async function readDashboardData(includeReviewed = false): Promise<DashboardData
       throw sourcesResult.error || productsResult.error;
     }
 
-    const sources = (sourcesResult.data || []).map(mapSource);
+    const sources = (sourcesResult.data || []).map((row) => mapSourceRow(row, "dashboard"));
     const offers = offerRows.map(mapRawOffer);
     const products = (productsResult.data || []).map(mapCanonicalProduct);
 
@@ -645,28 +644,6 @@ function offerTimestamp(offer: RawOffer): string | null | undefined {
 
 function sourceLabel(offer: RawOffer): string {
   return offer.sourceStoreName || offer.sourceName || "未记录渠道";
-}
-
-function mapSource(row: Record<string, unknown>): Source {
-  return {
-    id: String(row.id),
-    name: String(row.name || ""),
-    baseUrl: row.base_url ? String(row.base_url) : null,
-    entryUrl: String(row.entry_url || row.base_url || ""),
-    collectionMethod: String(row.collection_method || "manual") as Source["collectionMethod"],
-    collectorKind: collectorKind(row.collector_kind),
-    enabled: Boolean(row.enabled),
-    notes: row.notes ? String(row.notes) : null,
-    healthStatus: row.health_status ? String(row.health_status) as Source["healthStatus"] : null,
-    lastCheckedAt: row.last_checked_at ? String(row.last_checked_at) : null,
-    lastSuccessAt: row.last_success_at ? String(row.last_success_at) : null,
-    consecutiveFailures:
-      row.consecutive_failures === null || row.consecutive_failures === undefined
-        ? null
-        : Number(row.consecutive_failures),
-    lastError: row.last_error ? String(row.last_error) : null,
-    updatedAt: row.updated_at ? String(row.updated_at) : null,
-  };
 }
 
 function mapRawOffer(row: Record<string, unknown>): RawOffer {

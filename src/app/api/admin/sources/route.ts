@@ -1,6 +1,6 @@
 import { collectorKinds } from "../../../../../scripts/lib/collectors.mjs";
-import { deleteSource, getAdminPasswordFromRequest, updateSourceState, upsertSource } from "@/lib/admin";
-import { requireAdminPassword } from "@/lib/env";
+import { deleteSource, updateSourceState, upsertSource } from "@/lib/admin";
+import { adminAction } from "@/lib/admin-action";
 import { z } from "zod";
 
 const createSchema = z.object({
@@ -26,47 +26,12 @@ const deleteSchema = z.object({
   deleteOffers: z.boolean().default(false),
 });
 
-export async function POST(request: Request) {
-  try {
-    requireAdminPassword(getAdminPasswordFromRequest(request));
-    const payload = createSchema.parse(await request.json());
-    const source = await upsertSource(payload);
+export const POST = adminAction(createSchema, "保存来源失败。", async (payload) => ({
+  source: await upsertSource(payload),
+}));
 
-    return Response.json({ ok: true, source });
-  } catch (error) {
-    return Response.json(
-      { ok: false, message: error instanceof Error ? error.message : "保存来源失败。" },
-      { status: error instanceof z.ZodError ? 400 : 500 },
-    );
-  }
-}
+export const PATCH = adminAction(patchSchema, "更新来源失败。", async (payload) => ({
+  source: await updateSourceState(payload),
+}));
 
-export async function PATCH(request: Request) {
-  try {
-    requireAdminPassword(getAdminPasswordFromRequest(request));
-    const payload = patchSchema.parse(await request.json());
-    const source = await updateSourceState(payload);
-
-    return Response.json({ ok: true, source });
-  } catch (error) {
-    return Response.json(
-      { ok: false, message: error instanceof Error ? error.message : "更新来源失败。" },
-      { status: error instanceof z.ZodError ? 400 : 500 },
-    );
-  }
-}
-
-export async function DELETE(request: Request) {
-  try {
-    requireAdminPassword(getAdminPasswordFromRequest(request));
-    const payload = deleteSchema.parse(await request.json());
-    const result = await deleteSource(payload);
-
-    return Response.json({ ok: true, ...result });
-  } catch (error) {
-    return Response.json(
-      { ok: false, message: error instanceof Error ? error.message : "删除来源失败。" },
-      { status: error instanceof z.ZodError ? 400 : 500 },
-    );
-  }
-}
+export const DELETE = adminAction(deleteSchema, "删除来源失败。", deleteSource);

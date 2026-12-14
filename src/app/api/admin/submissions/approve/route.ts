@@ -1,7 +1,7 @@
 import { collectorKinds } from "../../../../../../scripts/lib/collectors.mjs";
 import { z } from "zod";
-import { approveSubmission, getAdminPasswordFromRequest } from "@/lib/admin";
-import { requireAdminPassword } from "@/lib/env";
+import { approveSubmission } from "@/lib/admin";
+import { reviewAction } from "@/lib/admin-action";
 
 const schema = z.object({
   id: z.string().min(1),
@@ -10,28 +10,6 @@ const schema = z.object({
   collectorKind: z.enum(collectorKinds).nullable().optional(),
 });
 
-export async function POST(request: Request) {
-  try {
-    requireAdminPassword(getAdminPasswordFromRequest(request));
-    const payload = schema.parse(await request.json());
-    const result = await approveSubmission(payload.id, {
-      name: payload.name ?? null,
-      collectionMethod: payload.collectionMethod,
-      collectorKind: payload.collectorKind,
-    });
-    return Response.json({ ok: true, ...result });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "审核失败。";
-    return Response.json(
-      { ok: false, message },
-      { status: error instanceof z.ZodError ? 400 : errorStatus(message) },
-    );
-  }
-}
-
-function errorStatus(message: string): number {
-  if (message.includes("未授权")) return 401;
-  if (message.includes("已被处理")) return 409;
-  if (message.includes("不存在")) return 404;
-  return 500;
-}
+export const POST = reviewAction(schema, "审核失败。", ({ id, name, collectionMethod, collectorKind }) =>
+  approveSubmission(id, { name: name ?? null, collectionMethod, collectorKind }),
+);
