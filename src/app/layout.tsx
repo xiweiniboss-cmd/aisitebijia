@@ -19,7 +19,7 @@ const recoverAssets = `(() => {
   const url = new URL(location.href);
   if (url.searchParams.has("__asset_retry")) {
     url.searchParams.delete("__asset_retry");
-    try { history.replaceState(history.state, "", url); } catch {}
+    try { history.replaceState(history.state, "", url.href); } catch {}
     return;
   }
   let retrying = false;
@@ -28,13 +28,17 @@ const recoverAssets = `(() => {
     retrying = true;
     const current = new URL(location.href);
     current.searchParams.set("__asset_retry", "1");
-    location.replace(current);
+    location.replace(current.href);
   }
   window.addEventListener("bijia:module-error", retry, { once: true });
   window.addEventListener("error", event => {
     const script = event.target;
-    if (script instanceof HTMLScriptElement && script.src.startsWith(location.origin + "/_next/static/")) retry();
+    if (script instanceof HTMLScriptElement && script.src && script.src.indexOf(location.origin + "/_next/static/") === 0) retry();
   }, true);
+  window.addEventListener("unhandledrejection", event => {
+    const msg = String((event.reason && (event.reason.message || event.reason)) || "");
+    if (/Loading chunk|Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(msg)) retry();
+  }, { once: true });
 })();`;
 
 export default function RootLayout({
