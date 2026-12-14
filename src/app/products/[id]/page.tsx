@@ -1,3 +1,4 @@
+import { productTypeLabel } from "@/lib/offers";
 import { BadgeCheck, CircleOff, Clock3, Store, Tags, type LucideIcon } from "lucide-react";
 import { cache } from "react";
 import { ProductCard } from "@/components/ProductCard";
@@ -13,19 +14,6 @@ import { formatCurrency, formatRelativeTime } from "@/lib/utils";
 export const revalidate = 300;
 export const dynamic = "force-static";
 export const dynamicParams = true;
-
-const productTypeLabels: Record<string, string> = {
-  "订阅/会员": "订阅/会员",
-  会员充值: "订阅/会员",
-  成品账号: "成品账号",
-  成品号: "成品账号",
-  "邮箱/账号": "邮箱/账号",
-  API额度: "API额度",
-  "接码/验证": "接码/验证",
-  虚拟卡: "虚拟卡",
-  工具账号: "工具账号",
-  其他: "其他",
-};
 
 type DetailProps = { params: Promise<{ id: string }> };
 
@@ -49,7 +37,7 @@ export default async function ProductDetail({ params }: DetailProps) {
           <div className="product-copy">
             <div className="product-labels">
               <span><BrandIcon platform={product.platform} />{product.platform}</span>
-              <span>{productTypeLabels[product.productType] || product.productType}</span>
+              <span>{productTypeLabel(product.productType)}</span>
               {product.spec && <span>{product.spec}</span>}
             </div>
             <h1 id="product-name">{product.displayName}</h1>

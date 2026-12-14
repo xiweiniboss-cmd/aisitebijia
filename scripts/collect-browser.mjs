@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { parseArgs } from "./lib/cli.mjs";
 import { existsSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
@@ -180,25 +181,4 @@ function findBrowserPath() {
   ];
 
   return candidates.find((path) => existsSync(path)) || null;
-}
-
-function parseArgs(values) {
-  const result = {};
-
-  for (let index = 0; index < values.length; index += 1) {
-    const item = values[index];
-    if (!item.startsWith("--")) continue;
-
-    const key = item.slice(2);
-    const next = values[index + 1];
-
-    if (!next || next.startsWith("--")) {
-      result[key] = true;
-    } else {
-      result[key] = next;
-      index += 1;
-    }
-  }
-
-  return result;
 }

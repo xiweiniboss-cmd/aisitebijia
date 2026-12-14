@@ -1,5 +1,5 @@
 import { canonicalCatalog, classifyOffer } from "@/lib/catalog";
-import { getAdminPasswordFromRequest } from "@/lib/admin";
+import { chunks, ensureCanonicalProducts, getAdminPasswordFromRequest } from "@/lib/admin";
 import { requireAdminPassword } from "@/lib/env";
 import { NOT_IMPORTED_FILTER } from "@/lib/import-sources";
 import { getSupabaseServerClient } from "@/lib/supabase";
@@ -12,21 +12,7 @@ export async function POST(request: Request) {
     if (!supabase) throw new Error("Supabase 尚未配置，无法重建分类。");
 
     const now = new Date().toISOString();
-    const productRows = canonicalCatalog.map((product) => ({
-      id: product.id,
-      slug: product.slug,
-      display_name: product.displayName,
-      platform: product.platform,
-      product_type: product.productType,
-      spec: product.spec,
-      summary: product.summary,
-      aliases: product.aliases,
-      is_active: true,
-      updated_at: now,
-    }));
-
-    const { error: productError } = await supabase.from("canonical_products").upsert(productRows);
-    if (productError) throw productError;
+    await ensureCanonicalProducts(supabase, now);
 
     const { data: existingProducts, error: existingError } = await supabase
       .from("canonical_products")
@@ -103,14 +89,6 @@ export async function POST(request: Request) {
       { status: 500 },
     );
   }
-}
-
-function chunks<T>(items: T[], size: number): T[][] {
-  const output: T[][] = [];
-  for (let index = 0; index < items.length; index += size) {
-    output.push(items.slice(index, index + size));
-  }
-  return output;
 }
 
 function errorMessage(error: unknown): string {

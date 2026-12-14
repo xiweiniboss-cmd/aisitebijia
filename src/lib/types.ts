@@ -13,17 +13,7 @@ export type CollectionMethod =
   | "http"
   | "manual";
 
-export type CollectorKind =
-  | "auto"
-  | "kami"
-  | "dujiao"
-  | "shopApi"
-  | "xiaoheiwan"
-  | "opensoraHtml"
-  | "makerichHtml"
-  | "beibeiHtml"
-  | "browser"
-  | "unsupported";
+export type CollectorKind = (typeof import("../../scripts/lib/collectors.mjs").collectorKinds)[number];
 
 export type Source = {
   id: string;
@@ -103,7 +93,6 @@ export type ExplorerData = {
   generatedAt: string;
   configured: boolean;
   products: ExplorerProductSummary[];
-  sources: Source[];
   offerTotal: number;
 };
 
@@ -113,11 +102,12 @@ export type DashboardData = {
   products: ProductGroup[];
   sources: Source[];
   rawOffers: RawOffer[];
-  /** Offers from snapshot import sources, counted in the database (not included in rawOffers). */
-  importedOfferCount?: number;
 };
 
-export type AdminSummary = DashboardData & {
+export type AdminSummary = Pick<DashboardData, "configured" | "sources"> & {
+  productCount: number;
+  offerCount: number;
+  offerCountBySource: Map<string, number>;
   crawlRuns: CrawlRun[];
   pendingSubmissions: ChannelSubmission[];
 };

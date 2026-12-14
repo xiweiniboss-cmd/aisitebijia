@@ -39,6 +39,11 @@
 
 .pass-grip::before { content: ""; position: absolute; inset: -16% -5%; border-radius: inherit }
 .pass-grip:active { cursor: grabbing }
+.pass-next, .pass-face strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .pass-next {
   position: absolute;
   top: 114%;
@@ -52,9 +57,6 @@
   background: #071e34eb;
   color: var(--edge);
   font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   cursor: pointer;
 }
 .pass-solid, .exhibit-wing {
@@ -71,20 +73,17 @@
   perspective: 950px;
 }
 
-.pass-layer, .pass-face, .pass-edge {
-  position: absolute;
+.pass-layer, .pass-face, .pass-edge { position: absolute }
+.pass-layer, .pass-face {
   inset: 0;
   border-radius: 6cqw;
-  backface-visibility: hidden;
 }
 
 .pass-layer {
-  backface-visibility: visible;
   background: linear-gradient(120deg, var(--edge), #102538, var(--metal), #092436);
 }
 
 .pass-edge {
-  backface-visibility: visible;
   background: linear-gradient(to right, var(--edge), #284554, var(--metal), #103641, var(--edge));
   border-radius: 0;
   width: 8px;
@@ -102,6 +101,7 @@
 .edge-bottom { transform: var(--pose) translateY(calc(50cqw / 1.63)) rotateX(90deg) }
 
 .pass-face {
+  backface-visibility: hidden;
   color: #fff;
   overflow: hidden;
   display: grid;
@@ -147,9 +147,6 @@
 .pass-face strong {
   font-size: 5.5cqw;
   font-weight: 800;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   text-shadow: 0 1px 4px #002f40;
 }
 .pass-front strong { left: 7%; bottom: 9%; max-width: 86% }

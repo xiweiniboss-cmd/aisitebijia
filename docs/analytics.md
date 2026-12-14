@@ -7,7 +7,6 @@
 - `scripts/setup-ga4.mjs`：通过 Google Analytics Admin API 创建或复用 GA4 Property 和 Web Data Stream。
 - `NEXT_PUBLIC_GA_MEASUREMENT_ID`：前端公开环境变量，形如 `G-XXXXXXXXXX`。
 - `src/components/GoogleAnalytics.tsx`：仅当 `NEXT_PUBLIC_GA_MEASUREMENT_ID` 存在时加载 `gtag.js`。
-- `src/lib/analytics.ts`：后续埋点用的轻量事件上报 helper。
 
 ## 首次准备
 

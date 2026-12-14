@@ -6,17 +6,11 @@
 //   * title: product name on the shop page vs our source_title -> title_match / title_mismatch / unreadable
 // It NEVER modifies the database: mismatches are reported for a human to review.
 //   node scripts/spot-check.mjs [--count 40] [--out-dir /workspace/aisitebijia-sync/spot-checks] [--env-file f] [--date YYYY-MM-DD]
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { parseArgs, loadEnvFile } from "./lib/cli.mjs";
+import { mkdirSync, writeFileSync } from "node:fs";
 
-const args = Object.fromEntries(process.argv.slice(2).map((a, i, all) => a.startsWith("--")
-  ? [a.slice(2), all[i + 1] && !all[i + 1].startsWith("--") ? all[i + 1] : true] : null).filter(Boolean));
-if (args["env-file"]) {
-  if (!existsSync(args["env-file"])) throw new Error("env file not found");
-  for (const line of readFileSync(args["env-file"], "utf8").split(/\r?\n/)) {
-    const m = line.match(/^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, "");
-  }
-}
+const args = parseArgs(process.argv.slice(2));
+if (args["env-file"]) loadEnvFile(args["env-file"]);
 const SUPABASE_URL = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "");
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!SUPABASE_URL || !KEY) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required");

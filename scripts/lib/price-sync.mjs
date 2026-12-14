@@ -3,10 +3,10 @@
 import { createHash } from "node:crypto";
 import { invalidReason, isOutOfStock, sharedUrlSet } from "./offer-rules.mjs";
 
-export const USER_AGENT = "aisitebijia-price-sync/1.0 (+https://aisitebijia.xiweiniboss.workers.dev)";
+const USER_AGENT = "aisitebijia-price-sync/1.0 (+https://aisitebijia.xiweiniboss.workers.dev)";
 // Rows expire this long after the last successful sync. 6h tolerates a missed hourly run (the box loop sleeps sometimes);
 // anything older is "stale" and is neither listed nor counted.
-export const SYNC_TTL_HOURS = 6;
+const SYNC_TTL_HOURS = 6;
 
 export const AIPRICE_SOURCE = {
   id: "aiprice-club-snapshot",
@@ -87,7 +87,7 @@ export const PRICEAI_SLUG_MAP = {
   "dreamina-account": "other-tool-account",
 };
 
-export function priceaiProductId(product) {
+function priceaiProductId(product) {
   return PRICEAI_SLUG_MAP[product.slug] || (product.platform === "ChatGPT" ? "chatgpt-misc" : "other-product");
 }
 
@@ -117,7 +117,7 @@ export function classifyBroad(title, fallback) {
 }
 
 // Extra products created for AI价网 categories that have no PriceAI-era product yet (upserted by syncAiprice).
-export const AIPRICE_EXTRA_PRODUCTS = [
+const AIPRICE_EXTRA_PRODUCTS = [
   { id: "gemini-plus", display_name: "Gemini Plus", platform: "Gemini", product_type: "订阅/会员", spec: "Plus", summary: "Google AI Plus / Gemini Plus 月卡、6 个月激活链接、充值或 CDK（比 Gemini Pro 低一档）。", aliases: ["gemini plus", "google ai plus", "gemini 6个月"] },
   { id: "grok-plus", display_name: "Grok Plus", platform: "Grok", product_type: "订阅/会员", spec: "Plus", summary: "Grok Plus 月卡、成品号、直充或卡密（比 Super Grok 低一档）。", aliases: ["grok plus", "gro plus", "gr0k plus"] },
   { id: "grok-ultra", display_name: "Grok Ultra / Heavy", platform: "Grok", product_type: "订阅/会员", spec: "Ultra / Heavy", summary: "Grok Ultra（200 刀档）、SuperGrok Heavy 成品号、月卡或直充（高于 Super Grok 的顶档）。", aliases: ["grok ultra", "grok heavy", "supergrok heavy", "50x"] },
@@ -206,7 +206,7 @@ function familyOf(productId) {
 }
 
 /** Returns a corrected canonical product id, or the given one when no guard applies. */
-export function guardProductId(productId, title) {
+function guardProductId(productId, title) {
   const fam = familyOf(productId);
   if (!fam) return productId;
   const t = String(title || "").toLowerCase();
@@ -235,7 +235,7 @@ const TIER_PRODUCTS = new Set(["chatgpt-plus", "chatgpt-go", "chatgpt-team-busin
   "claude-pro-month", "claude-max-5x", "claude-max-20x", "gemini-plus", "gemini-pro-year", "gemini-ultra", "grok-plus", "super-grok", "grok-ultra"]);
 const SHORT_LIVED_RE = /周抛|日抛|\b[1-7]\s*day|独享\s*[1-7]\s*天|短期|[1-7]\s*天左右|可以使用\s*\d+\s*小时|\d+\s*分钟|半天/i;
 
-export function guardPriceAiTier(productId, title) {
+function guardPriceAiTier(productId, title) {
   if (!TIER_PRODUCTS.has(productId)) return productId;
   const t = String(title || "").toLowerCase().replace(/\s+/g, " ");
   const gptTier = /^chatgpt-pro-(5x|20x|500)$/.test(productId);
@@ -257,13 +257,13 @@ export function guardPriceAiTier(productId, title) {
   return productId;
 }
 
-export function priceaiProductIdFor(product, title) {
+function priceaiProductIdFor(product, title) {
   const base = priceaiProductId(product);
   return guardPriceAiTier(guardProductId(base, title), title);
 }
 
 /** AI价网 category -> canonical product id (broad gpt / gpt-pro categories are classified by title). */
-export function aipriceProductIdRaw(category, title) {
+function aipriceProductIdRaw(category, title) {
   if (/^gpt(-|$)/.test(category)) {
     return AIPRICE_CATEGORY_MAP[category] ||
       classifyBroad(title, category === "gpt-pro" ? "chatgpt-pro-unspecified" : "chatgpt-misc");
@@ -273,7 +273,7 @@ export function aipriceProductIdRaw(category, title) {
   return classifyAmbiguous(category, title);
 }
 
-export function aipriceProductId(category, title) {
+function aipriceProductId(category, title) {
   return guardProductId(aipriceProductIdRaw(category, title), title);
 }
 
@@ -283,13 +283,13 @@ const PRODUCT_PLATFORM = {
   "super-grok": "Grok", "grok-account": "Grok", "grok-plus": "Grok", "grok-ultra": "Grok",
   "openai-api-cdk": "API/CDK", "email-account": "邮箱", "phone-verification": "接码",
 };
-export function aipriceCategorySlug(productId) {
+function aipriceCategorySlug(productId) {
   if (productId.startsWith("chatgpt-")) return "ChatGPT";
   return PRODUCT_PLATFORM[productId] || "其他";
 }
 
 // Title-based 买法 inference (the zip used AI价网's own labels where available plus a similar inference).
-export function inferBuyType(title, category) {
+function inferBuyType(title, category) {
   const t = String(title || "").toLowerCase();
   if (/车位|拼车|拼单|席位|上车|子号|邀请|自动拉|直拉/.test(t)) return "车位/拼车";
   if (/卡密|cdk|激活码|兑换码/.test(t)) return "卡密";
@@ -306,7 +306,7 @@ export function hash24(value) {
   return createHash("sha1").update(value).digest("hex").slice(0, 24);
 }
 
-export function offerRow(o) {
+function offerRow(o) {
   return {
     id: o.id,
     source_id: o.source.id,
@@ -432,21 +432,11 @@ async function finishRun(db, source, startedAt, status, summary, message) {
 // A site product is "covered" by PriceAI when PriceAI currently has >= 1 visible, unexpired, valid, IN-STOCK offer
 // mapped to it. Catch-all buckets are never covered: PriceAI's Top 5 there is a mix of unrelated products, so
 // hiding AI价网 rows for the whole bucket would drop products PriceAI does not really cover.
-export const SUPERSEDED_REASON = "superseded:priceai";
-export const DUPLICATE_REASON = "duplicate:aiprice";
-export const CATCH_ALL_PRODUCTS = new Set(["other-product", "other-tool-account", "chatgpt-misc", "chatgpt-pro-unspecified"]);
-
-async function patchIds(db, ids, body) {
-  for (const part of chunk(ids, 150)) {
-    await db("PATCH", "raw_offers?id=in." + encodeURIComponent(quoteIn(part)), body, { Prefer: "return=minimal" });
-  }
-}
-
 /**
  * Re-evaluates which products PriceAI covers and hides/unhides AI价网 rows accordingly. Never deletes.
  * Idempotent; called at the end of both the PriceAI sync and the AI价网 sync.
  */
-export async function reconcilePriceAiPrimary(db) {
+async function reconcilePriceAiPrimary(db) {
   return db("POST", "rpc/reconcile_priceai_primary", {});
 }
 
@@ -481,7 +471,6 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
     const byUrl = new Map();
     const skippedInvalid = {};
     for (const product of snapshot.products || []) {
-      const productId = priceaiProductId(product);
       // Default Top 5 plus the Top 5 of every published preset (tag ranking), deduplicated by URL.
       const candidates = [...(product.top_offers || []), ...(product.presets || []).flatMap((q) => q.top_offers || [])];
       for (const offer of candidates) {
@@ -548,7 +537,7 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
  * Invalid offers (see offer-rules.mjs) are dropped and reported in "invalid" (id -> reason) so the sync can hide
  * rows that used to be listed; out-of-stock offers are kept (status out_of_stock) for the 缺货 section.
  */
-export function buildAipriceRows(data, { nowIso, expiresAt }) {
+function buildAipriceRows(data, { nowIso, expiresAt }) {
   const shops = data.s || [];
   const byUrl = new Map();
   const skipped = { noCategory: 0, duplicateUrl: 0 };

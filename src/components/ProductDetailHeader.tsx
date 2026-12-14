@@ -22,7 +22,7 @@ export function ProductDetailHeader() {
           <AppLogo compact />
         </Link>
         <div className="detail-links flex items-center gap-3">
-          <FeedbackLink compact />
+          <FeedbackLink />
           <Link href={returnHref}>
             <ArrowLeft size={16} />
             返回首页

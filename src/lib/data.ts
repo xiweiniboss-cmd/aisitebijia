@@ -1,7 +1,11 @@
 import "server-only";
 
-import { listSubmissions } from "./admin";
-import { buildProductGroups, canonicalCatalog, getOfferPriceMeta, isAvailable, isOutOfStockListing, resolveOfferProduct } from "./catalog";
+import { listSubmissions, mapSourceRow } from "./admin";
+import {
+  buildProductGroups, canonicalCatalog, compareGroups, compareOffers,
+  emptyProductGroup, getCanonicalProduct, getOfferPriceMeta, resolveOfferProduct,
+} from "./catalog";
+import { inPriceRange, isAvailable, isOutOfStockListing, offerTimestamp } from "./offers";
 import { PLACEHOLDER_PRICES } from "../../scripts/lib/offer-rules.mjs";
 import { IMPORT_SOURCE_IDS, isImportedSourceId, NOT_IMPORTED_FILTER } from "./import-sources";
 import { isSupabaseConfigured } from "./env";
@@ -97,10 +101,6 @@ type OfferListFilters = {
   limit?: number;
 };
 
-export async function getDashboardData(): Promise<DashboardData> {
-  return readDashboardData();
-}
-
 async function readDashboardData(includeReviewed = false): Promise<DashboardData> {
   const supabase = getSupabaseServerClient();
 
@@ -120,7 +120,7 @@ async function readDashboardData(includeReviewed = false): Promise<DashboardData
       throw sourcesResult.error || productsResult.error;
     }
 
-    const sources = (sourcesResult.data || []).map(mapSource);
+    const sources = (sourcesResult.data || []).map((row) => mapSourceRow(row, "dashboard"));
     const offers = offerRows.map(mapRawOffer);
     const products = (productsResult.data || []).map(mapCanonicalProduct);
 
@@ -128,8 +128,6 @@ async function readDashboardData(includeReviewed = false): Promise<DashboardData
     for (const offer of offers) applyReviewedTier(offer);
     const dashboard = buildDashboard(offers, sources, products.length ? products : canonicalCatalog, true, remaining);
     if (!includeReviewed) dashboard.rawOffers = offers.filter((offer) => !isImportedSourceId(offer.sourceId));
-    dashboard.importedOfferCount = remaining.reduce((sum, stat) => sum + stat.offerCount, 0)
-      + offers.filter((offer) => isImportedSourceId(offer.sourceId) && isAvailable(offer)).length;
     return dashboard;
   } catch (error) {
     console.warn("Falling back to seed data because Supabase read failed:", error);
@@ -246,19 +244,7 @@ function mergeImportedStats(
         canonicalCatalog.find((item) => item.id === stat.productId);
       if (!product) continue;
 
-      group = {
-        ...product,
-        offers: [],
-        offerCount: 0,
-        inStockCount: 0,
-        outOfStockCount: 0,
-        lowestPrice: null,
-        lowestPriceLabel: "暂无有货价",
-        lowestPriceTone: "muted",
-        lowestOffer: null,
-        latestSeenAt: null,
-        anomalyFlags: [],
-      };
+      group = emptyProductGroup(product);
       byId.set(group.id, group);
       groups.push(group);
     }
@@ -284,12 +270,7 @@ function mergeImportedStats(
     }
   }
 
-  return groups.sort((a, b) => {
-    const stockDelta = Number(b.inStockCount > 0) - Number(a.inStockCount > 0);
-    if (stockDelta !== 0) return stockDelta;
-
-    return (a.lowestPrice ?? Number.MAX_SAFE_INTEGER) - (b.lowestPrice ?? Number.MAX_SAFE_INTEGER);
-  });
+  return groups.sort(compareGroups);
 }
 
 function sanitizeSearchTerm(value: string): string {
@@ -368,20 +349,32 @@ export async function getExplorerData(): Promise<ExplorerData> {
   return {
     generatedAt: dashboard.generatedAt,
     configured: dashboard.configured,
-    products: dashboard.products.map(toExplorerProductSummary),
-    sources: dashboard.sources,
+    products: dashboard.products.map((product) => {
+      // Imported aliases can be stale. Include the same catalog aliases used by search
+      // here so the browser need not download the entire catalog.
+      const summary = toExplorerProductSummary(product);
+      const canonical = getCanonicalProduct(product.id);
+      if (canonical.id === product.id) summary.aliases = [...product.aliases, ...canonical.aliases];
+      return summary;
+    }),
     // Main-list offers only (in stock); out-of-stock ones are counted per product in outOfStockCount.
     offerTotal: dashboard.products.reduce((sum, product) => sum + product.offerCount, 0),
   };
 }
 
 export async function getAdminSummary(): Promise<AdminSummary> {
-  const dashboard = await getDashboardData();
+  const { configured, sources, products, rawOffers } = await readDashboardData();
+  // Only counts are rendered. Keep the full products and raw offer rows on the server.
+  const offerCountBySource = new Map<string, number>();
+  for (const { sourceId } of rawOffers) {
+    if (sourceId) offerCountBySource.set(sourceId, (offerCountBySource.get(sourceId) || 0) + 1);
+  }
+  const summary = { configured, sources, productCount: products.length, offerCount: rawOffers.length, offerCountBySource };
   const supabase = getSupabaseServerClient();
 
   if (!supabase) {
     return {
-      ...dashboard,
+      ...summary,
       crawlRuns: [],
       pendingSubmissions: [],
     };
@@ -396,27 +389,14 @@ export async function getAdminSummary(): Promise<AdminSummary> {
     listSubmissions("pending").catch(() => []),
   ]);
 
-  if (error) {
-    return {
-      ...dashboard,
-      crawlRuns: [],
-      pendingSubmissions,
-    };
-  }
-
   return {
-    ...dashboard,
-    crawlRuns: (data || []).map(mapCrawlRun),
+    ...summary,
+    crawlRuns: error ? [] : (data || []).map(mapCrawlRun),
     pendingSubmissions,
   };
 }
 
-export async function getProductGroup(id: string) {
-  const dashboard = await getDashboardData();
-  return dashboard.products.find((product) => product.id === id || product.slug === id) || null;
-}
-
-export async function getPublicProductGroup(id: string) {
+async function getPublicProductGroup(id: string) {
   const dashboard = await readDashboardData();
   return dashboard.products.find((product) => product.id === id || product.slug === id) || null;
 }
@@ -472,7 +452,7 @@ export async function listPublicProductOffers(id: string, stock: string | null =
         .filter((offer) => (section === "out_of_stock" ? isOutOfStockListing(offer) : isAvailable(offer)));
       // Only rows outside the review set still use the stored product id.
       const imported = importedError ? [] : (importedRows || []).map(mapRawOffer);
-      const offers = [...collected, ...imported].sort(comparePublicOffers).slice(0, PUBLIC_OFFER_LIMIT);
+      const offers = [...collected, ...imported].sort(compareOffers).slice(0, PUBLIC_OFFER_LIMIT);
 
       return {
         offers,
@@ -506,7 +486,7 @@ export async function listPublicOffers(filters: OfferListFilters = {}) {
 
   const importedPromise = queryImportedOffers(filters, products, limit);
 
-  let rows = dashboard.rawOffers
+  const rows = dashboard.rawOffers
     .filter((offer) => !offer.hidden)
     .map((offer) => {
       const product = resolveExplorerProduct(offer, products);
@@ -530,14 +510,13 @@ export async function listPublicOffers(filters: OfferListFilters = {}) {
       if (filters.productType && filters.productType !== "全部" && product.productType !== filters.productType) return false;
       // Main list = in stock only; stock=out_of_stock shows the valid-but-out-of-stock offers; invalid/stale are never listed.
       if (filters.stock === "out_of_stock" ? !isOutOfStockListing(offer) : !isAvailable(offer)) return false;
-      if (offer.price === null && (filters.minPrice != null || filters.maxPrice != null)) return false;
-      if (offer.price !== null && filters.minPrice !== null && filters.minPrice !== undefined && offer.price < filters.minPrice) return false;
-      if (offer.price !== null && filters.maxPrice !== null && filters.maxPrice !== undefined && offer.price > filters.maxPrice) return false;
-
-      return true;
+      return inPriceRange(offer.price, filters.minPrice, filters.maxPrice);
     });
 
-  rows = rows.sort((a, b) => {
+  const imported = await importedPromise;
+  const total = rows.length + imported.total;
+  const combined = imported.rows.length ? rows.concat(imported.rows) : rows;
+  combined.sort((a, b) => {
     if (filters.sort === "updated") {
       return (offerTimestamp(b.offer) || "").localeCompare(offerTimestamp(a.offer) || "");
     }
@@ -550,29 +529,11 @@ export async function listPublicOffers(filters: OfferListFilters = {}) {
       return (a.offer.price ?? Number.MAX_SAFE_INTEGER) - (b.offer.price ?? Number.MAX_SAFE_INTEGER);
     }
 
-    return comparePublicOffers(a.offer, b.offer);
+    return compareOffers(a.offer, b.offer);
   });
 
-  const imported = await importedPromise;
-  const total = rows.length + imported.total;
-
-  if (imported.rows.length) {
-    rows = [...rows, ...imported.rows].sort((a, b) => {
-      if (filters.sort === "updated") {
-        return (offerTimestamp(b.offer) || "").localeCompare(offerTimestamp(a.offer) || "");
-      }
-      if (filters.sort === "channels") {
-        return sourceLabel(a.offer).localeCompare(sourceLabel(b.offer), "zh-CN");
-      }
-      if (filters.sort === "price") {
-        return (a.offer.price ?? Number.MAX_SAFE_INTEGER) - (b.offer.price ?? Number.MAX_SAFE_INTEGER);
-      }
-      return comparePublicOffers(a.offer, b.offer);
-    });
-  }
-
   return {
-    rows: rows.slice(0, limit),
+    rows: combined.slice(0, limit),
     total,
     limited: total > limit,
     generatedAt: dashboard.generatedAt,
@@ -592,32 +553,11 @@ function buildDashboard(
     products: mergeImportedStats(buildProductGroups(offers, products), importedStats, products),
     sources,
     rawOffers: offers,
-    importedOfferCount: importedStats.reduce((sum, stat) => sum + stat.offerCount, 0),
   };
 }
 
-function toExplorerProductSummary(product: DashboardData["products"][number]): ExplorerProductSummary {
-  return {
-    id: product.id,
-    slug: product.slug,
-    displayName: product.displayName,
-    platform: product.platform,
-    productType: product.productType,
-    spec: product.spec,
-    summary: product.summary,
-    aliases: product.aliases,
-    updatedAt: product.updatedAt,
-    offerCount: product.offerCount,
-    inStockCount: product.inStockCount,
-    outOfStockCount: product.outOfStockCount,
-    lowestPrice: product.lowestPrice,
-    lowestPriceLabel: product.lowestPriceLabel,
-    lowestPriceTone: product.lowestPriceTone,
-    lowestOffer: product.lowestOffer,
-    latestSeenAt: product.latestSeenAt,
-    anomalyFlags: product.anomalyFlags,
-    offerSearchText: buildOfferSearchText(product.offers),
-  };
+function toExplorerProductSummary({ offers, ...summary }: ProductGroup): ExplorerProductSummary {
+  return { ...summary, offerSearchText: buildOfferSearchText(offers) };
 }
 
 function buildOfferSearchText(offers: RawOffer[]): string {
@@ -641,65 +581,11 @@ function resolveExplorerProduct(
   return products.find((item) => item.id === classified.id) || products.find((item) => item.id === "other-product") || products[0];
 }
 
-function comparePublicOffers(a: RawOffer, b: RawOffer): number {
-  const availableDelta = Number(isAvailable(b)) - Number(isAvailable(a));
-  if (availableDelta !== 0) return availableDelta;
-
-  const priceDelta = (a.price ?? Number.MAX_SAFE_INTEGER) - (b.price ?? Number.MAX_SAFE_INTEGER);
-  if (priceDelta !== 0) return priceDelta;
-
-  return (offerTimestamp(b) || "").localeCompare(offerTimestamp(a) || "");
-}
-
-function offerTimestamp(offer: RawOffer): string | null | undefined {
-  return offer.verifiedAt || offer.lastSeenAt || offer.capturedAt || offer.sourceUpdatedAt;
-}
-
 function sourceLabel(offer: RawOffer): string {
   return offer.sourceStoreName || offer.sourceName || "未记录渠道";
 }
 
-export function mapSource(row: Record<string, unknown>): Source {
-  return {
-    id: String(row.id),
-    name: String(row.name || ""),
-    baseUrl: row.base_url ? String(row.base_url) : null,
-    entryUrl: String(row.entry_url || row.base_url || ""),
-    collectionMethod: String(row.collection_method || "manual") as Source["collectionMethod"],
-    collectorKind: normalizeCollectorKind(row.collector_kind),
-    enabled: Boolean(row.enabled),
-    notes: row.notes ? String(row.notes) : null,
-    healthStatus: row.health_status ? String(row.health_status) as Source["healthStatus"] : null,
-    lastCheckedAt: row.last_checked_at ? String(row.last_checked_at) : null,
-    lastSuccessAt: row.last_success_at ? String(row.last_success_at) : null,
-    consecutiveFailures:
-      row.consecutive_failures === null || row.consecutive_failures === undefined
-        ? null
-        : Number(row.consecutive_failures),
-    lastError: row.last_error ? String(row.last_error) : null,
-    updatedAt: row.updated_at ? String(row.updated_at) : null,
-  };
-}
-
-function normalizeCollectorKind(value: unknown): Source["collectorKind"] {
-  if (
-    value === "auto" ||
-    value === "kami" ||
-    value === "dujiao" ||
-    value === "shopApi" ||
-    value === "xiaoheiwan" ||
-    value === "opensoraHtml" ||
-    value === "makerichHtml" ||
-    value === "beibeiHtml" ||
-    value === "browser" ||
-    value === "unsupported"
-  ) {
-    return value;
-  }
-  return null;
-}
-
-export function mapRawOffer(row: Record<string, unknown>): RawOffer {
+function mapRawOffer(row: Record<string, unknown>): RawOffer {
   return {
     id: String(row.id),
     sourceId: row.source_id ? String(row.source_id) : null,
@@ -732,7 +618,7 @@ export function mapRawOffer(row: Record<string, unknown>): RawOffer {
   };
 }
 
-export function mapCanonicalProduct(row: Record<string, unknown>): CanonicalProduct {
+function mapCanonicalProduct(row: Record<string, unknown>): CanonicalProduct {
   return {
     id: String(row.id),
     slug: String(row.slug || row.id),

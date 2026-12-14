@@ -7,13 +7,8 @@
   --danger: #ff929c;
   --gap: 16px;
   --radius: 16px;
-  color-scheme: dark;
-  min-height: 100vh;
   color: var(--ink);
   background: radial-gradient(ellipse 65% 480px at 70% 100px, #0f2833, transparent), #070d16;
-  font: 14px/1.55 Manrope, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", Arial, sans-serif;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
 }
 
 .product-detail :is(a, button, select) {
@@ -195,10 +190,6 @@
   font-size: 13px;
   gap: 0;
 }
-.quote-actions > div { padding: 3px }
-.quote-actions button { height: 100%; padding: 0 18px; border-radius: 7px }
-.quote-actions button:hover { color: white }
-.quote-actions button[aria-pressed=true] { background: #50f6cf22; color: var(--accent); font-weight: 700 }
 .quote-actions label { position: relative }
 .quote-actions svg { position: absolute; pointer-events: none; left: 13px }
 .quote-actions svg:last-child { left: auto; right: 12px }
@@ -307,8 +298,7 @@
 }
 
 @media (max-width: 900px) {
-  .offer-table, .offer-table tbody { display: block }
-  .offer-table { background: none; border: none; overflow: visible; box-shadow: none }
+  .offer-table { display: block; background: none; border: none; overflow: visible; box-shadow: none }
   .offer-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
   .offer-table tbody { display: grid; gap: var(--gap); grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .offer-table tr {
@@ -359,8 +349,6 @@
   .quote-controls { align-items: start; flex-direction: column; margin-bottom: 12px }
   .quote-controls h2 { font-size: 20px }
   .quote-actions { width: 100%; justify-content: space-between; gap: 8px }
-  .quote-actions > div { flex: 1 }
-  .quote-actions button { flex: 1; padding: 0 4px }
   .offer-table tbody { grid-template-columns: minmax(0, 1fr) }
 }
 
