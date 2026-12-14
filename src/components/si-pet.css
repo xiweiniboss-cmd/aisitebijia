@@ -1,0 +1,142 @@
+.si-area {
+  --si-height: 224px;
+  position: fixed;
+  inset: calc(84px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right))
+    calc(12px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+  pointer-events: none;
+  z-index: 4;
+}
+
+.si-area[data-ready="false"],
+body:has(dialog[open], .explorer-search:focus-within) .si-area {
+  visibility: hidden;
+}
+
+.si-pet {
+  position: absolute;
+  width: calc(var(--si-height) * 243 / 448);
+  height: calc(var(--si-height) + 30px);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.si-pet button, .si-bubble { pointer-events: auto }
+.si-pet .si-character {
+  display: block;
+  width: 100%;
+  height: var(--si-height);
+  touch-action: none;
+  cursor: grab;
+  border-radius: 40%;
+  filter: drop-shadow(0 5px 7px #0008);
+}
+.si-pet .si-character:active { cursor: grabbing }
+.si-character picture { pointer-events: none }
+.si-character img { height: 100%; width: auto; max-width: none }
+
+.si-pet .si-fold {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 2px auto 0;
+  border: 1px solid #8ae9d75c;
+  border-radius: 20px;
+  width: 62px;
+  height: 28px;
+  font-size: 12px;
+  color: #ddfff8;
+  background: #102432f5;
+  box-shadow: 0 2px 8px #0004;
+}
+.si-fold::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid #54f2ce;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg) translateY(-2px);
+}
+.si-pet .si-fold:hover { background: #195251 }
+
+.si-pet[data-folded="true"] .si-character {
+  cursor: pointer;
+  overflow: hidden;
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  border: 2px solid #71e9ce;
+  background: #163341;
+  touch-action: manipulation;
+}
+.si-pet[data-folded="true"] img {
+  height: 114px;
+  transform: translate(-11px, -16px);
+}
+
+.si-bubble {
+  position: absolute;
+  top: 4px;
+  right: calc(100% + 8px);
+  width: min(208px, 56vw);
+  padding: 12px 16px;
+  border-radius: 16px;
+  color: #f3f8ff;
+  background: #102432;
+  border: 1px solid #54f2ce80;
+  box-shadow: 0 8px 28px #0006;
+}
+.si-pet[data-left="true"] .si-bubble { left: calc(100% + 8px); right: auto }
+.si-bubble::after {
+  content: "";
+  position: absolute;
+  top: 42%;
+  right: -6px;
+  width: 11px;
+  height: 11px;
+  background: inherit;
+  border: inherit;
+  border-width: 1px 1px 0 0;
+  transform: rotate(45deg);
+}
+.si-pet[data-left="true"] .si-bubble::after { left: -6px; transform: rotate(225deg) }
+.si-bubble strong { color: #54f2ce; font-size: 16px }
+.si-bubble p { margin: 5px 0 10px; font-size: 14px; line-height: 1.6 }
+.si-bubble button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 40px;
+  height: 40px;
+  font-size: 22px;
+  color: #bdd1dd;
+}
+.si-bubble a { background: #54f2ce; color: #062821; padding: 7px 14px }
+.si-bubble a:hover { background: #9affea }
+.si-bubble a span { display: inline }
+
+@media (max-width: 560px) {
+  .si-area { --si-height: 152px }
+}
+@media (max-height: 580px), (orientation: landscape) and (max-width: 960px) {
+  .si-area { --si-height: min(132px, 32dvh) }
+  .si-bubble { top: 0; padding: 6px 12px }
+  .si-bubble p { margin: 2px 0 6px; font-size: 13px }
+}
+@media (max-height: 430px) and (max-width: 740px) {
+  .si-area { --si-height: 92px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .si-pet[data-folded="false"] .si-character:not(:active) img {
+    animation: si-float 4s ease-in-out infinite;
+  }
+}
+@keyframes si-float {
+  50% { transform: translateY(-3px) }
+}
+
+/* Leave room for price links and actions while scrolling through offers. */
+.si-pet[data-crowded="true"][data-folded="true"] .si-character { transform: translateX(20px) }
+.si-pet[data-crowded="true"][data-folded="true"][data-left="true"] .si-character { transform: translateX(-20px) }

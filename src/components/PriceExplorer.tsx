@@ -14,6 +14,7 @@ import { sourceLabel, sourceSecondaryLabel } from "@/components/offerLabels";
 import { AppLogo } from "@/components/AppLogo";
 import { BrandIcon } from "@/components/BrandIcon";
 import { FeedbackLink } from "@/components/FeedbackLink";
+import { OptionalSiPet } from "@/components/OptionalSiPet";
 import {
   collectOfferFlags,
   inPriceRange,
@@ -267,6 +268,7 @@ export function PriceExplorer({ data }: { data: ExplorerData }) {
       <footer className="explorer-width">
         最低价只统计有货报价，缺货渠道可在商品页展开查看。价格、库存和售后规则以原平台为准。
       </footer>
+      <OptionalSiPet />
     </div>
   );
 }

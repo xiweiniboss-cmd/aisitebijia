@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppLogo } from "@/components/AppLogo";
 import { FeedbackLink } from "@/components/FeedbackLink";
+import { OptionalSiPet } from "@/components/OptionalSiPet";
 
 export function ProductDetailHeader() {
   const [returnHref, setReturnHref] = useState("/");
@@ -16,20 +17,23 @@ export function ProductDetailHeader() {
   }, []);
 
   return (
-    <header className="detail-nav">
-      <div className="detail-width">
-        <Link href={returnHref} aria-label="可乐AI比价 首页">
-          <AppLogo compact />
-        </Link>
-        <div className="detail-links flex items-center gap-3">
-          <FeedbackLink />
-          <Link href={returnHref}>
-            <ArrowLeft size={16} />
-            返回首页
+    <>
+      <header className="detail-nav">
+        <div className="detail-width">
+          <Link href={returnHref} aria-label="可乐AI比价 首页">
+            <AppLogo compact />
           </Link>
+          <div className="detail-links flex items-center gap-3">
+            <FeedbackLink />
+            <Link href={returnHref}>
+              <ArrowLeft size={16} />
+              返回首页
+            </Link>
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
+      <OptionalSiPet />
+    </>
   );
 }
 
