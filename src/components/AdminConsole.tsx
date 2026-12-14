@@ -1,5 +1,7 @@
 "use client";
 
+import { inferCollectorKind } from "../../scripts/lib/collectors.mjs";
+
 import {
   AlertTriangle,
   Check,
@@ -2355,29 +2357,6 @@ function sourceHealthClass(source: Source): string {
   return `${base} bg-[#e8f3ec] text-[#2f7a4b]`;
 }
 
-const knownAutoCollectorHosts = new Set([
-  "ai666.dnxb.cc",
-  "aifk.opensora.de",
-  "aisou.pro",
-  "bei-bei.shop",
-  "burstpro-ai.online",
-  "caowo.store",
-  "card.kxandyou.com",
-  "faka.redeemgpt.com",
-  "feifei.shop",
-  "kapay.shop",
-  "makerich.club",
-  "pay.ldxp.cn",
-  "pay.qxvx.cn",
-  "shop.aitonse.com",
-  "shop.auto-subscribe.com",
-  "talkai.cyou",
-  "ultra.makelove.cloud",
-  "upgrade.xiaoheiwan.com",
-  "yh-mo.xyz",
-  "zzshu.com",
-]);
-
 function sourceHost(source: Source): string {
   const host = safeDomain(source.entryUrl || source.baseUrl || "") || "";
   return host.replace(/^www\./, "").toLowerCase();
@@ -2386,15 +2365,7 @@ function sourceHost(source: Source): string {
 function inferCollectorKindFromSource(source: Source): CollectorKind | null {
   const host = sourceHost(source);
   const text = `${source.id} ${source.name} ${source.entryUrl} ${source.baseUrl || ""}`.toLowerCase();
-  if (["ai666.dnxb.cc", "aisou.pro", "caowo.store", "faka.redeemgpt.com", "feifei.shop", "talkai.cyou", "yh-mo.xyz", "zzshu.com"].includes(host)) return "kami";
-  if (["burstpro-ai.online", "card.kxandyou.com", "kapay.shop", "shop.aitonse.com", "shop.auto-subscribe.com", "ultra.makelove.cloud"].includes(host)) return "dujiao";
-  if (host === "pay.qxvx.cn" || host === "pay.ldxp.cn") return "shopApi";
-  if (host === "upgrade.xiaoheiwan.com") return "xiaoheiwan";
-  if (host === "aifk.opensora.de") return "opensoraHtml";
-  if (host === "makerich.club") return "makerichHtml";
-  if (host === "bei-bei.shop") return "beibeiHtml";
-  if (text.includes("burstpro")) return "dujiao";
-  return null;
+  return inferCollectorKind(host, text);
 }
 
 function resolvedCollectorKind(source: Source): CollectorKind | null {
@@ -2403,10 +2374,7 @@ function resolvedCollectorKind(source: Source): CollectorKind | null {
 }
 
 function sourceHasKnownAutoCollector(source: Source): boolean {
-  if (source.collectorKind === "unsupported") return false;
-  if (source.collectorKind === "browser") return false;
-  const collector = resolvedCollectorKind(source);
-  return isRunnableCollector(collector) || knownAutoCollectorHosts.has(sourceHost(source));
+  return isRunnableCollector(resolvedCollectorKind(source));
 }
 
 function resolvedCollectionMethod(source: Source): CollectionMethod {

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { readEnvFile } from "./lib/cli.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
@@ -41,29 +42,6 @@ for (let index = 0; index < statements.length; index += 1) {
 }
 
 console.log("Migration applied.");
-
-function readEnvFile(path) {
-  const output = {};
-  const text = readFileSync(path, "utf8");
-
-  for (const line of text.split(/\r?\n/)) {
-    const match = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
-    if (!match) continue;
-
-    output[match[1]] = unquote(match[2].trim());
-  }
-
-  return output;
-}
-
-function unquote(value) {
-  const quote = value[0];
-  if ((quote === `"` || quote === `'`) && value[value.length - 1] === quote) {
-    return value.slice(1, -1);
-  }
-
-  return value;
-}
 
 function buildDbUrl(env, password) {
   const poolerPath = "supabase/.temp/pooler-url";

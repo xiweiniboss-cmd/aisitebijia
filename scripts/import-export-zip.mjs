@@ -7,12 +7,15 @@
 // Re-runnable: rows are upserted by a stable id (hash of the item URL). Rows of the import sources
 // that are missing from a newer snapshot are hidden (never deleted). The daily collector skips these
 // sources (collection_method = public_json), so the data only changes when this script runs again.
-import { createHash } from "node:crypto";
+import { parseArgs, loadEnvFile } from "./lib/cli.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { invalidReason } from "./lib/offer-rules.mjs";
-import { PRICEAI_SLUG_MAP as SHARED_PRICEAI_SLUG_MAP } from "./lib/price-sync.mjs";
+import {
+  AIPRICE_CATEGORY_MAP, PRICEAI_SLUG_MAP, classifyBroad, hash24,
+  AIPRICE_SOURCE as aiprice, PRICEAI_SOURCE as priceai,
+} from "./lib/price-sync.mjs";
 
 const args = parseArgs(process.argv.slice(2));
 const dir = args.dir;
@@ -22,29 +25,21 @@ const capturedAt = new Date(args["captured-at"] || "2026-12-13T13:25:00+08:00").
 const ttlDays = Number(args["ttl-days"] || 7);
 const expiresAt = new Date(new Date(capturedAt).getTime() + ttlDays * 86400000).toISOString();
 
-if (args["env-file"]) loadEnvFile(args["env-file"]);
+if (args["env-file"]) {
+  if (!existsSync(args["env-file"])) fail("env file not found: " + args["env-file"]);
+  loadEnvFile(args["env-file"]);
+}
 const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const AIPRICE_SOURCE = {
-  id: "aiprice-club-snapshot",
-  name: "AI价网 aiprice.club（汇总快照）",
-  base_url: "https://aiprice.club/",
+  ...aiprice,
   entry_url: "https://aiprice.club/market/category/gpt",
-  collection_method: "public_json",
-  collector_kind: "unsupported",
-  enabled: true,
   health_status: "healthy",
   notes: "来自 AI价网 汇总快照（采集于 2026-12-13 13:00–13:25 北京时间），由 scripts/import-export-zip.mjs 导入。每日采价不处理此来源，需重新导入才会更新。报价链接指向原卡网商品页。",
 };
 const PRICEAI_SOURCE = {
-  id: "priceai-cc-snapshot",
-  name: "PriceAI priceai.cc（汇总快照）",
-  base_url: "https://priceai.cc/",
-  entry_url: "https://priceai.cc/channels?platform=ChatGPT",
-  collection_method: "public_json",
-  collector_kind: "unsupported",
-  enabled: true,
+  ...priceai,
   health_status: "healthy",
   notes: "来自 PriceAI 官方公开数据源 data.priceai.cc（每档最低 Top5，2026-12-13 快照），由 scripts/import-export-zip.mjs 导入。与 AI价网 重复的商品链接已去重。每日采价不处理此来源。",
 };
@@ -56,46 +51,6 @@ const NEW_PRODUCTS = [
   { id: "chatgpt-go", display_name: "ChatGPT Go", platform: "ChatGPT", product_type: "订阅/会员", spec: "Go", summary: "ChatGPT Go 月卡、年卡、代充、卡密或成品权益。", aliases: ["chatgpt go", "gpt go"] },
   { id: "chatgpt-misc", display_name: "ChatGPT 其他 / 未细分", platform: "ChatGPT", product_type: "其他", spec: "未细分", summary: "归在 ChatGPT 大类、标题里看不出具体档位的商品，例如教程、提链、组合包或周边服务。", aliases: ["chatgpt 其他", "gpt 其他"] },
 ];
-
-const AIPRICE_CATEGORY_MAP = {
-  "gpt-free": "chatgpt-free-account",
-  "gpt-plus": "chatgpt-plus",
-  "gpt-go": "chatgpt-go",
-  "gpt-team": "chatgpt-team-business",
-  "gpt-team-5x": "chatgpt-team-business",
-  "gpt-pro-100": "chatgpt-pro-5x",
-  "gpt-pro-200": "chatgpt-pro-20x",
-  "gpt-pro-500": "chatgpt-pro-500",
-};
-const PRICEAI_SLUG_MAP = {
-  "chatgpt-free-account": "chatgpt-free-account",
-  "chatgpt-plus": "chatgpt-plus",
-  "chatgpt-plus-recharge": "chatgpt-plus",
-  "chatgpt-go": "chatgpt-go",
-  "chatgpt-team-business": "chatgpt-team-business",
-  "chatgpt-pro-5x": "chatgpt-pro-5x",
-  "chatgpt-pro-5x-account": "chatgpt-pro-5x",
-  "chatgpt-pro-20x": "chatgpt-pro-20x",
-  "chatgpt-pro-20x-account": "chatgpt-pro-20x",
-  "chatgpt-pro-500": "chatgpt-pro-500",
-  "chatgpt-pro-500-account": "chatgpt-pro-500",
-  "chatgpt-codex-credits": "openai-api-cdk",
-  "chatgpt-codex-service": "chatgpt-misc",
-};
-
-// AI价网 puts some items only in the broad "gpt" / "gpt-pro" categories: infer the tier from the title.
-function classifyBroad(title, fallback) {
-  const t = title.toLowerCase().replace(/\s+/g, " ");
-  if (/team|business|团队|母号|车位|拼车/.test(t)) return "chatgpt-team-business";
-  if (/pro ?500|500 ?刀|500 ?美|pro ?max|25x|50x|x25|x50/.test(t)) return "chatgpt-pro-500";
-  if (/pro ?200|200 ?刀|200 ?美|20x|x20|20倍/.test(t)) return "chatgpt-pro-20x";
-  if (/pro ?100|100 ?刀|100 ?美|5x|x5|5倍/.test(t)) return "chatgpt-pro-5x";
-  if (/plus|puls/.test(t)) return "chatgpt-plus";
-  if (/\bgo\b/.test(t)) return "chatgpt-go";
-  if (/普号|free|白号|资格号/.test(t)) return "chatgpt-free-account";
-  if (/\bpro\b/.test(t)) return "chatgpt-pro-unspecified";
-  return fallback;
-}
 
 const skipped = { priceDiff: 0, invalidPrice: 0, priceFlag: 0, lureLowPrice: 0, duplicateUrl: 0, priceaiDuplicateOfAiprice: 0, priceaiUnmapped: 0 };
 
@@ -128,7 +83,7 @@ for (const { row, price, inStock, productId } of byUrl.values()) {
   const stock = Number(row.stock);
   const updated = row.updated ? new Date(row.updated.replace(" ", "T")).toISOString() : null;
   offers.push(offerRow({
-    id: "import-aiprice-" + hash(row.url),
+    id: "import-aiprice-" + hash24(row.url),
     source: AIPRICE_SOURCE,
     storeName: row.shop || row.platform || "AI价网店铺",
     title: (row.title || "").slice(0, 500),
@@ -150,14 +105,14 @@ const priceaiCsv = path.join(dir, "PriceAI", "明细", "priceai_chatgpt_topoffer
 for (const row of parseCsv(readFileSync(priceaiCsv, "utf8"))) {
   const price = Number(row.price);
   if (!Number.isFinite(price) || !row.url) { skipped.invalidPrice++; continue; }
-  if (invalidReason({ url: row.url, title: row.title, price, productId: SHARED_PRICEAI_SLUG_MAP[row.slug] || PRICEAI_SLUG_MAP[row.slug] })) { skipped.priceDiff++; continue; }
+  const productId = PRICEAI_SLUG_MAP[row.slug];
+  if (invalidReason({ url: row.url, title: row.title, price, productId })) { skipped.priceDiff++; continue; }
   if (byUrl.has(row.url)) { skipped.priceaiDuplicateOfAiprice++; continue; }
-  const productId = SHARED_PRICEAI_SLUG_MAP[row.slug] || PRICEAI_SLUG_MAP[row.slug];
   if (!productId) { skipped.priceaiUnmapped++; continue; }
   const stock = Number(row.stock);
   const verified = row.verified_at ? new Date(row.verified_at).toISOString() : capturedAt;
   offers.push(offerRow({
-    id: "import-priceai-" + hash(row.url),
+    id: "import-priceai-" + hash24(row.url),
     source: PRICEAI_SOURCE,
     storeName: row.shop || row.source || "PriceAI 渠道",
     title: (row.title || "").slice(0, 500),
@@ -242,10 +197,6 @@ async function must(promise) {
   if (error) fail(error.message || JSON.stringify(error));
 }
 
-function hash(value) {
-  return createHash("sha1").update(value).digest("hex").slice(0, 24);
-}
-
 function parseCsv(text) {
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
   const rows = [];
@@ -270,26 +221,6 @@ function parseCsv(text) {
   if (field !== "" || row.length) { row.push(field); rows.push(row); }
   const header = rows.shift();
   return rows.map((cells) => Object.fromEntries(header.map((key, idx) => [key, cells[idx] ?? ""])));
-}
-
-function loadEnvFile(file) {
-  if (!existsSync(file)) fail("env file not found: " + file);
-  for (const line of readFileSync(file, "utf8").split(/\r?\n/)) {
-    const match = line.match(/^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-    if (!match || process.env[match[1]]) continue;
-    process.env[match[1]] = match[2].replace(/^['"]|['"]$/g, "");
-  }
-}
-
-function parseArgs(list) {
-  const out = {};
-  for (let i = 0; i < list.length; i++) {
-    if (!list[i].startsWith("--")) continue;
-    const key = list[i].slice(2);
-    const next = list[i + 1];
-    if (next && !next.startsWith("--")) { out[key] = next; i++; } else out[key] = true;
-  }
-  return out;
 }
 
 function fail(message) {

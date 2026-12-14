@@ -1,4 +1,5 @@
 import "server-only";
+import { collectorKind, inferCollectorKind } from "../../scripts/lib/collectors.mjs";
 
 import { promises as dns } from "node:dns";
 import net from "node:net";
@@ -578,24 +579,6 @@ async function ensurePublicHost(hostname: string): Promise<void> {
 const MAX_FETCH_BYTES = 256 * 1024;
 const FETCH_TIMEOUT_MS = 5000;
 const SHOP_API_TIMEOUT_MS = 8000;
-const KAMI_HOSTS = new Set([
-  "ai666.dnxb.cc",
-  "aisou.pro",
-  "caowo.store",
-  "faka.redeemgpt.com",
-  "feifei.shop",
-  "talkai.cyou",
-  "yh-mo.xyz",
-  "zzshu.com",
-]);
-const DUJIAO_HOSTS = new Set([
-  "burstpro-ai.online",
-  "card.kxandyou.com",
-  "kapay.shop",
-  "shop.aitonse.com",
-  "shop.auto-subscribe.com",
-  "ultra.makelove.cloud",
-]);
 
 async function parseSubmissionMetadata(rawUrl: string): Promise<{
   url: string;
@@ -695,7 +678,7 @@ function analyzeSubmissionUrl(parsed: URL, parsedTitle: string | null): Record<s
   const baseUrl = `${parsed.protocol}//${parsed.host}`;
   const shopToken = getShopToken(parsed.pathname);
   const submittedUrlType = getSubmittedUrlType(parsed);
-  const collectorKind = inferCollectorKind(host);
+  const collectorKind = inferCollectorKind(host, host) || "browser";
   const collectionMethod: CollectionMethod = collectorKind === "browser" ? "browser" : "http";
   const suggestedName = inferSubmittedSourceName(host, parsedTitle, shopToken);
 
@@ -755,18 +738,6 @@ async function resolveSubmittedSource(
     suggested_source_name: suggestedName,
     suggested_source_id: inferSubmittedSourceId(host, suggestedName, tokenFromApi),
   };
-}
-
-function inferCollectorKind(host: string): string {
-  if (KAMI_HOSTS.has(host)) return "kami";
-  if (DUJIAO_HOSTS.has(host)) return "dujiao";
-  if (host === "pay.qxvx.cn" || host === "pay.ldxp.cn") return "shopApi";
-  if (host === "upgrade.xiaoheiwan.com") return "xiaoheiwan";
-  if (host === "aifk.opensora.de") return "opensoraHtml";
-  if (host === "makerich.club") return "makerichHtml";
-  if (host === "bei-bei.shop") return "beibeiHtml";
-  if (host.includes("burstpro")) return "dujiao";
-  return "browser";
 }
 
 function inferSubmittedSourceName(host: string, parsedTitle: string | null, shopToken: string | null): string {
@@ -852,23 +823,7 @@ function normalizeHostname(value: string): string {
 }
 
 function normalizeCollectorKind(value: unknown): CollectorKind | null {
-  if (typeof value !== "string") return null;
-  const normalized = value.trim();
-  if (
-    normalized === "auto" ||
-    normalized === "kami" ||
-    normalized === "dujiao" ||
-    normalized === "shopApi" ||
-    normalized === "xiaoheiwan" ||
-    normalized === "opensoraHtml" ||
-    normalized === "makerichHtml" ||
-    normalized === "beibeiHtml" ||
-    normalized === "browser" ||
-    normalized === "unsupported"
-  ) {
-    return normalized;
-  }
-  return null;
+  return typeof value === "string" ? collectorKind(value.trim()) : null;
 }
 
 function isRuntimeCollectionIssue(message: string): boolean {

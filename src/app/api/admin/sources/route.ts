@@ -1,3 +1,4 @@
+import { collectorKinds } from "../../../../../scripts/lib/collectors.mjs";
 import { deleteSource, getAdminPasswordFromRequest, updateSourceState, upsertSource } from "@/lib/admin";
 import { requireAdminPassword } from "@/lib/env";
 import { z } from "zod";
@@ -7,7 +8,7 @@ const createSchema = z.object({
   entryUrl: z.string().url(),
   baseUrl: z.string().url().nullable().optional(),
   collectionMethod: z.enum(["public_json", "browser", "http", "manual"]).default("manual"),
-  collectorKind: z.enum(["auto", "kami", "dujiao", "shopApi", "xiaoheiwan", "opensoraHtml", "makerichHtml", "beibeiHtml", "browser", "unsupported"]).nullable().optional(),
+  collectorKind: z.enum(collectorKinds).nullable().optional(),
   enabled: z.boolean().default(true),
   notes: z.string().nullable().optional(),
 });
@@ -16,7 +17,7 @@ const patchSchema = z.object({
   id: z.string().min(1),
   enabled: z.boolean().optional(),
   collectionMethod: z.enum(["public_json", "browser", "http", "manual"]).optional(),
-  collectorKind: z.enum(["auto", "kami", "dujiao", "shopApi", "xiaoheiwan", "opensoraHtml", "makerichHtml", "beibeiHtml", "browser", "unsupported"]).nullable().optional(),
+  collectorKind: z.enum(collectorKinds).nullable().optional(),
   notes: z.string().nullable().optional(),
 });
 

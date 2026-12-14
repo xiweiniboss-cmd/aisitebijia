@@ -1,3 +1,4 @@
+import { collectorKinds } from "../../../../../../scripts/lib/collectors.mjs";
 import { z } from "zod";
 import { approveSubmission, getAdminPasswordFromRequest } from "@/lib/admin";
 import { requireAdminPassword } from "@/lib/env";
@@ -6,7 +7,7 @@ const schema = z.object({
   id: z.string().min(1),
   name: z.string().trim().max(200).optional().nullable(),
   collectionMethod: z.enum(["public_json", "browser", "http", "manual"]).optional(),
-  collectorKind: z.enum(["auto", "kami", "dujiao", "shopApi", "xiaoheiwan", "opensoraHtml", "makerichHtml", "beibeiHtml", "browser", "unsupported"]).nullable().optional(),
+  collectorKind: z.enum(collectorKinds).nullable().optional(),
 });
 
 export async function POST(request: Request) {

@@ -1,3 +1,4 @@
+import { collectorKind } from "../../scripts/lib/collectors.mjs";
 import {
   rawOfferInputId,
   recordSourceCollectionResult,
@@ -51,7 +52,7 @@ export async function recordCrawlLog(input: unknown): Promise<{ ok: true; succes
     name: payload.sourceName,
     entryUrl: payload.sourceUrl,
     collectionMethod: payload.mode,
-    collectorKind: collectorKindFromDetails(payload.details),
+    collectorKind: collectorKind(payload.details?.collector),
     notes: "由采集日志自动维护。",
   });
   const offers = payload.offers
@@ -98,23 +99,4 @@ export async function recordCrawlLog(input: unknown): Promise<{ ok: true; succes
   if (error) throw error;
 
   return { ok: true, successCount };
-}
-
-function collectorKindFromDetails(details: Record<string, unknown> | undefined) {
-  const value = details?.collector;
-  if (
-    value === "auto" ||
-    value === "kami" ||
-    value === "dujiao" ||
-    value === "shopApi" ||
-    value === "xiaoheiwan" ||
-    value === "opensoraHtml" ||
-    value === "makerichHtml" ||
-    value === "beibeiHtml" ||
-    value === "browser" ||
-    value === "unsupported"
-  ) {
-    return value;
-  }
-  return null;
 }

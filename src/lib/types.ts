@@ -13,17 +13,7 @@ export type CollectionMethod =
   | "http"
   | "manual";
 
-export type CollectorKind =
-  | "auto"
-  | "kami"
-  | "dujiao"
-  | "shopApi"
-  | "xiaoheiwan"
-  | "opensoraHtml"
-  | "makerichHtml"
-  | "beibeiHtml"
-  | "browser"
-  | "unsupported";
+export type CollectorKind = (typeof import("../../scripts/lib/collectors.mjs").collectorKinds)[number];
 
 export type Source = {
   id: string;

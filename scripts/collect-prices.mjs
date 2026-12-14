@@ -1,31 +1,12 @@
 #!/usr/bin/env node
 
-import { existsSync, readFileSync } from "node:fs";
+import { parseArgs, readEnvFile } from "./lib/cli.mjs";
+import { collectorKind, inferCollectorKind } from "./lib/collectors.mjs";
 import { pathToFileURL } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 import { invalidReason } from "./lib/offer-rules.mjs";
 
-const env = readEnvFile(".env.local");
-
-const KAMI_HOSTS = new Set([
-  "ai666.dnxb.cc",
-  "aisou.pro",
-  "caowo.store",
-  "faka.redeemgpt.com",
-  "feifei.shop",
-  "talkai.cyou",
-  "yh-mo.xyz",
-  "zzshu.com",
-]);
-
-const DUJIAO_HOSTS = new Set([
-  "burstpro-ai.online",
-  "card.kxandyou.com",
-  "kapay.shop",
-  "shop.aitonse.com",
-  "shop.auto-subscribe.com",
-  "ultra.makelove.cloud",
-]);
+const env = readEnvFile(".env.local", true);
 
 const PRICE_VALUE_PATTERN = String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)`;
 const CURRENCY_PRICE_RE = new RegExp(String.raw`[¥￥]\s*${PRICE_VALUE_PATTERN}`);
@@ -658,7 +639,7 @@ function buildTarget(source, rawOffers) {
   const baseUrl = source.base_url || deriveBaseUrl(sourceUrl);
   const host = normalizeHostname(baseUrl || sourceUrl);
   const text = `${source.id} ${source.name} ${sourceUrl}`.toLowerCase();
-  const configuredKind = normalizeCollectorKind(source.collector_kind);
+  const configuredKind = collectorKind(String(source.collector_kind || "").trim());
   const inferredKind = inferCollectorKind(host, text);
   const kind = configuredKind && configuredKind !== "auto" ? configuredKind : inferredKind;
   const runnableKind = kind === "browser" || kind === "unsupported" ? null : kind;
@@ -771,36 +752,6 @@ function selectTargets(targets, options) {
       .filter(Boolean)
       .some((value) => String(value).toLowerCase().includes(query)),
   );
-}
-
-function inferCollectorKind(host, text = "") {
-  if (KAMI_HOSTS.has(host)) return "kami";
-  if (DUJIAO_HOSTS.has(host)) return "dujiao";
-  if (host === "pay.qxvx.cn" || host === "pay.ldxp.cn") return "shopApi";
-  if (host === "upgrade.xiaoheiwan.com") return "xiaoheiwan";
-  if (host === "aifk.opensora.de") return "opensoraHtml";
-  if (host === "makerich.club") return "makerichHtml";
-  if (host === "bei-bei.shop") return "beibeiHtml";
-  if (text.includes("burstpro")) return "dujiao";
-  return null;
-}
-
-function normalizeCollectorKind(value) {
-  const text = String(value || "").trim();
-  return [
-    "auto",
-    "kami",
-    "dujiao",
-    "shopApi",
-    "xiaoheiwan",
-    "opensoraHtml",
-    "makerichHtml",
-    "beibeiHtml",
-    "browser",
-    "unsupported",
-  ].includes(text)
-    ? text
-    : null;
 }
 
 function maxAttemptsFor(options = {}) {
@@ -1050,53 +1001,6 @@ function goodsKeyFromUrl(value) {
 function errorMessage(error) {
   if (error instanceof Error) return error.message;
   return String(error);
-}
-
-function parseArgs(values) {
-  const result = {};
-
-  for (let index = 0; index < values.length; index += 1) {
-    const item = values[index];
-    if (!item.startsWith("--")) continue;
-
-    const key = item.slice(2);
-    const next = values[index + 1];
-
-    if (!next || next.startsWith("--")) {
-      result[key] = true;
-    } else {
-      result[key] = next;
-      index += 1;
-    }
-  }
-
-  return result;
-}
-
-function readEnvFile(path) {
-  const output = {};
-  if (!existsSync(path)) return output;
-
-  for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-
-    const match = trimmed.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
-    if (!match) continue;
-
-    output[match[1]] = unquote(match[2].trim());
-  }
-
-  return output;
-}
-
-function unquote(value) {
-  const quote = value[0];
-  if ((quote === `"` || quote === `'`) && value[value.length - 1] === quote) {
-    return value.slice(1, -1);
-  }
-
-  return value;
 }
 
 function isCli() {
