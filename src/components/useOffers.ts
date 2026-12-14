@@ -19,7 +19,7 @@ export function useOffers<T>(url: string, enabled: boolean, scope: "product" | "
           signal: controller.signal,
         });
 
-        if (!response.ok) throw new Error("报价加载失败");
+        if (!response.ok) throw new Error("报价数据暂时无法加载，请稍后刷新");
 
         setData((await response.json()) as T);
       } catch (currentError) {

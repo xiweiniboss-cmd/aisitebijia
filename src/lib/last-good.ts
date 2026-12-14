@@ -1,0 +1,88 @@
+import "server-only";
+
+import { isSupabaseConfigured } from "./env";
+
+const TTL_SECONDS = 6 * 60 * 60;
+// Filtered lists can be several MB each. Reserve the explorer separately so
+// arbitrary searches cannot evict it or grow the isolate without bound.
+const MAX_LISTS = 64;
+const MAX_LIST_CHARS = 6_000_000;
+const lists = new Map<string, string>();
+let explorer: string | undefined;
+
+function remember(key: string, json: string) {
+  if (key === "explorer") {
+    explorer = json;
+    return;
+  }
+  lists.delete(key);
+  if (key.length + json.length > MAX_LIST_CHARS) return;
+  lists.set(key, json);
+  let size = 0;
+  for (const [id, value] of lists) size += id.length + value.length;
+  for (const [id, value] of lists) {
+    if (lists.size <= MAX_LISTS && size <= MAX_LIST_CHARS) break;
+    lists.delete(id);
+    size -= id.length + value.length;
+  }
+}
+
+function workerCache() {
+  return (globalThis.caches as CacheStorage & { default?: Cache } | undefined)?.default;
+}
+
+async function cacheUrl(key: string) {
+  // Keep user search terms out of cache URLs.
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+  const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `https://aisitebijia.xiweiniboss.workers.dev/__last-good/v1/${hash}`;
+}
+
+type Snapshot = { generatedAt: string };
+
+async function fallback<T extends Snapshot>(key: string): Promise<T | null> {
+  const local = key === "explorer" ? explorer : lists.get(key);
+  let latest: T | undefined = local ? JSON.parse(local) : undefined;
+  try {
+    const cache = workerCache();
+    const response = cache && await cache.match(await cacheUrl(key));
+    if (response?.ok) {
+      const shared: T = await response.json();
+      if (!latest || shared.generatedAt > latest.generatedAt) latest = shared;
+    }
+  } catch (error) {
+    console.warn("Could not read last good quotes:", error);
+  }
+  return latest && Date.parse(latest.generatedAt) > Date.now() - TTL_SECONDS * 1000 ? latest : null;
+}
+
+export async function readPublicData<T extends Snapshot>(
+  key: string,
+  read: () => Promise<T>,
+): Promise<(T & { stale?: boolean }) | null> {
+  // Demo reads never touch either cache, even if a previous snapshot exists.
+  if (!isSupabaseConfigured()) return read();
+
+  let result: T;
+  try {
+    result = await read();
+  } catch (error) {
+    console.warn(`Supabase ${key.split(":", 1)[0]} read failed:`, error);
+    const previous = await fallback<T>(key);
+    return previous && { ...previous, stale: true };
+  }
+
+  try {
+    const json = JSON.stringify(result);
+    remember(key, json);
+    const cache = workerCache();
+    if (cache) {
+      await cache.put(await cacheUrl(key), new Response(json, {
+        headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${TTL_SECONDS}` },
+      }));
+    }
+  } catch (error) {
+    console.warn("Could not save last good quotes:", error);
+  }
+  return result;
+}
