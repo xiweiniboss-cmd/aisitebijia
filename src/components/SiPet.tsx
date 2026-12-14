@@ -81,12 +81,12 @@ export function SiPet() {
       if (pet && !drag.current) dock(pet, position.current);
     }
     update();
-    const observer = new ResizeObserver(update);
-    observer.observe(document.body);
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(update) : null;
+    observer?.observe(document.body);
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update);
     return () => {
-      observer.disconnect();
+      observer?.disconnect();
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update);
     };
