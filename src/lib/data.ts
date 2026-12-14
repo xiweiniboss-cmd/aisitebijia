@@ -101,7 +101,7 @@ type OfferListFilters = {
   limit?: number;
 };
 
-async function readDashboardData(includeReviewed = false): Promise<DashboardData> {
+async function readDashboardData(scope: "admin" | "public"): Promise<DashboardData> {
   const supabase = getSupabaseServerClient();
 
   if (!supabase) {
@@ -109,7 +109,7 @@ async function readDashboardData(includeReviewed = false): Promise<DashboardData
   }
 
   const [sourcesResult, offerRows, productsResult, importedStats] = await Promise.all([
-    supabase.from("sources").select("*").order("name"),
+    scope === "admin" ? supabase.from("sources").select("*").order("name") : { data: [], error: null },
     listVisibleRawOfferRows(),
     supabase.from("canonical_products").select("*").eq("is_active", true),
     listImportedProductStats(),
@@ -126,7 +126,7 @@ async function readDashboardData(includeReviewed = false): Promise<DashboardData
   const remaining = await subtractReviewedImports(importedStats, offers);
   for (const offer of offers) applyReviewedTier(offer);
   const dashboard = buildDashboard(offers, sources, products.length ? products : canonicalCatalog, true, remaining);
-  if (!includeReviewed) dashboard.rawOffers = offers.filter((offer) => !isImportedSourceId(offer.sourceId));
+  if (scope === "admin") dashboard.rawOffers = offers.filter((offer) => !isImportedSourceId(offer.sourceId));
   return dashboard;
 }
 
@@ -145,22 +145,28 @@ async function listVisibleRawOfferRows(): Promise<Record<string, unknown>[]> {
 
   const rows: Record<string, unknown>[] = [];
 
-  for (let from = 0; ; from += SUPABASE_PAGE_SIZE) {
-    const to = from + SUPABASE_PAGE_SIZE - 1;
-    const { data, error } = await supabase
+  // Seek past the primary key instead of evaluating the title regex again
+  // for all preceding pages. Use the same expiry cutoff for the entire scan.
+  const cutoff = new Date().toISOString();
+  let cursor: string | undefined;
+  for (;;) {
+    const query = supabase
       .from("raw_offers")
       .select("*")
       .eq("hidden", false)
       .or(`${NOT_IMPORTED_FILTER},and(or(${reviewFilter}),price.not.is.null,url.not.is.null,` +
-        `freshness_status.not.in.(expired,failed),or(expires_at.is.null,expires_at.gt.${new Date().toISOString()}),` +
+        `freshness_status.not.in.(expired,failed),or(expires_at.is.null,expires_at.gt.${cutoff}),` +
         "or(status.eq.out_of_stock,effective_status.not.in.(unavailable,stale,failed)))")
       .order("id")
-      .range(from, to);
+      .limit(SUPABASE_PAGE_SIZE);
+    if (cursor !== undefined) query.gt("id", cursor);
+    const { data, error } = await query;
 
     if (error) throw error;
 
     rows.push(...(data || []));
     if (!data || data.length < SUPABASE_PAGE_SIZE) break;
+    cursor = data[data.length - 1].id;
   }
 
   return rows;
@@ -336,8 +342,17 @@ export function getExplorerData() {
   return readPublicData("explorer", readExplorerData);
 }
 
+// The detail page requests its list just after rendering the summary. Keep
+// one bounded set of classified rows in this worker for that second request.
+// Never reuse these for the admin or for subtracting imports from fresh RPC stats.
+const MAX_REVIEWED_ROWS = 15_000;
+let recentReviewed: { offers: RawOffer[]; generatedAt: string } | undefined;
+
 async function readExplorerData(): Promise<ExplorerData> {
-  const dashboard = await readDashboardData();
+  const dashboard = await readDashboardData("public");
+  recentReviewed = dashboard.configured && dashboard.rawOffers.length <= MAX_REVIEWED_ROWS
+    ? { offers: dashboard.rawOffers, generatedAt: dashboard.generatedAt }
+    : undefined;
 
   return {
     generatedAt: dashboard.generatedAt,
@@ -356,7 +371,7 @@ async function readExplorerData(): Promise<ExplorerData> {
 }
 
 export async function getAdminSummary(): Promise<AdminSummary> {
-  const { configured, sources, products, rawOffers } = await readDashboardData();
+  const { configured, sources, products, rawOffers } = await readDashboardData("admin");
   // Only counts are rendered. Keep the full products and raw offer rows on the server.
   const offerCountBySource = new Map<string, number>();
   for (const { sourceId } of rawOffers) {
@@ -406,7 +421,7 @@ export function listPublicProductOffers(id: string, stock: string | null = null)
 async function readProductOffers(id: string, section: StockSection) {
   const supabase = getSupabaseServerClient();
   if (!supabase) {
-    const dashboard = await readDashboardData();
+    const dashboard = await readDashboardData("public");
     const product = dashboard.products.find((item) => item.id === id || item.slug === id);
     const offers = (product?.offers ?? []).filter(
       (offer) => product && resolveOfferProduct(offer, canonicalCatalog).id === product.id && section === "available",
@@ -441,15 +456,17 @@ async function readProductOffers(id: string, section: StockSection) {
     .order("price", { ascending: true, nullsFirst: false })
     .limit(IMPORTED_PRODUCT_OFFER_LIMIT);
 
+  const recent = recentReviewed && Date.now() - Date.parse(recentReviewed.generatedAt) < 60_000
+    ? recentReviewed
+    : undefined;
+  const reviewed = recent?.offers ?? listVisibleRawOfferRows().then((rows) => rows.map(mapRawOffer).map(applyReviewedTier));
   const [
-    offerRows,
+    reviewedOffers,
     { data: importedRows, error: importedError, count: importedCount },
-  ] = await Promise.all([listVisibleRawOfferRows(), importedQuery]);
+  ] = await Promise.all([reviewed, importedQuery]);
   if (importedError) throw importedError;
 
-  const collected = (offerRows || [])
-    .map(mapRawOffer)
-    .map(applyReviewedTier)
+  const collected = reviewedOffers
     .filter((offer) => resolveOfferProduct(offer, products.length ? products : canonicalCatalog).id === product.id)
     .filter((offer) => (section === "out_of_stock" ? isOutOfStockListing(offer) : isAvailable(offer)));
   // Only rows outside the review set still use the stored product id.
@@ -460,7 +477,7 @@ async function readProductOffers(id: string, section: StockSection) {
     offers,
     total: collected.length + (importedCount ?? imported.length),
     section,
-    generatedAt: new Date().toISOString(),
+    generatedAt: recent?.generatedAt ?? new Date().toISOString(),
   };
 }
 
@@ -469,7 +486,7 @@ export function listPublicOffers(filters: OfferListFilters = {}) {
 }
 
 async function readOffers(filters: OfferListFilters) {
-  const dashboard = await readDashboardData(true);
+  const dashboard = await readDashboardData("public");
   const products = dashboard.products.map(toExplorerProductSummary);
   const normalizedQuery = (filters.query || "").trim().toLowerCase();
   const limit = Math.min(Math.max(filters.limit || PUBLIC_OFFER_LIMIT, 1), PUBLIC_OFFER_LIMIT);
