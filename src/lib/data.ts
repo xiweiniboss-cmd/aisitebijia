@@ -363,12 +363,18 @@ export async function getExplorerData(): Promise<ExplorerData> {
 }
 
 export async function getAdminSummary(): Promise<AdminSummary> {
-  const dashboard = await readDashboardData();
+  const { configured, sources, products, rawOffers } = await readDashboardData();
+  // Only counts are rendered. Keep the full products and raw offer rows on the server.
+  const offerCountBySource = new Map<string, number>();
+  for (const { sourceId } of rawOffers) {
+    if (sourceId) offerCountBySource.set(sourceId, (offerCountBySource.get(sourceId) || 0) + 1);
+  }
+  const summary = { configured, sources, productCount: products.length, offerCount: rawOffers.length, offerCountBySource };
   const supabase = getSupabaseServerClient();
 
   if (!supabase) {
     return {
-      ...dashboard,
+      ...summary,
       crawlRuns: [],
       pendingSubmissions: [],
     };
@@ -384,7 +390,7 @@ export async function getAdminSummary(): Promise<AdminSummary> {
   ]);
 
   return {
-    ...dashboard,
+    ...summary,
     crawlRuns: error ? [] : (data || []).map(mapCrawlRun),
     pendingSubmissions,
   };

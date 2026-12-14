@@ -16,7 +16,7 @@ import type {
   Source,
   SubmissionStatus,
 } from "./types";
-import { normalizeStatus, parseTags, slugify, stableId } from "./utils";
+import { normalizeStatus, numberValue, parseTags, slugify, stableId, stringValue } from "./utils";
 
 type SubmissionProbeResult = {
   sourceId?: string;
@@ -1175,17 +1175,4 @@ function getSuggestedCollectionMethod(meta: Record<string, unknown>): Collection
   return value === "public_json" || value === "browser" || value === "http" || value === "manual"
     ? value
     : null;
-}
-
-function stringValue(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
-function numberValue(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string" && value.trim()) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  return null;
 }

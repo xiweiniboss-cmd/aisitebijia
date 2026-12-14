@@ -1,3 +1,4 @@
+import { stringMeta } from "@/lib/utils";
 import { z } from "zod";
 import { probeSource } from "../../../../../../scripts/collect-prices.mjs";
 import { recordSubmissionProbeResult } from "@/lib/admin";
@@ -48,9 +49,4 @@ export const POST = reviewAction(schema, "试采集失败。", async (payload) =
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-}
-
-function stringMeta(meta: Record<string, unknown>, key: string): string | null {
-  const value = meta[key];
-  return typeof value === "string" && value.trim() ? value.trim() : null;
 }

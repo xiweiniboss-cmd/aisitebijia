@@ -104,7 +104,10 @@ export type DashboardData = {
   rawOffers: RawOffer[];
 };
 
-export type AdminSummary = DashboardData & {
+export type AdminSummary = Pick<DashboardData, "configured" | "sources"> & {
+  productCount: number;
+  offerCount: number;
+  offerCountBySource: Map<string, number>;
   crawlRuns: CrawlRun[];
   pendingSubmissions: ChannelSubmission[];
 };

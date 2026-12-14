@@ -1,7 +1,8 @@
 "use client";
 
 import { ArrowUpRight, ArrowUpDown, ChevronDown, CircleOff, ListFilter } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useOffers } from "./useOffers";
+import { useState } from "react";
 import { sourceLabel, sourceSecondaryLabel } from "@/components/offerLabels";
 import { isAvailable, offerTimestamp } from "@/lib/offers";
 import type { RawOffer } from "@/lib/types";
@@ -12,44 +13,6 @@ type ProductOffersResponse = {
   total: number;
   generatedAt: string;
 };
-
-function useOffers(productId: string, section: "available" | "out_of_stock", enabled: boolean) {
-  const [data, setData] = useState<ProductOffersResponse | null>(null);
-  const [loading, setLoading] = useState(enabled);
-  const [error, setError] = useState<string | null>(null);
-  const [retry, setRetry] = useState(0);
-
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-
-    async function loadOffers() {
-      setLoading(true);
-      setError(null);
-
-      try {
-        const response = await fetch(`/api/products/${encodeURIComponent(productId)}/offers?stock=${section}`, {
-          signal: controller.signal,
-        });
-
-        if (!response.ok) throw new Error("报价加载失败");
-
-        setData((await response.json()) as ProductOffersResponse);
-      } catch (currentError) {
-        if (controller.signal.aborted) return;
-        setError(currentError instanceof Error ? currentError.message : "报价加载失败");
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    }
-
-    loadOffers();
-
-    return () => controller.abort();
-  }, [productId, section, enabled, retry]);
-
-  return { data, loading, error, reload: () => setRetry((value) => value + 1) };
-}
 
 export function ProductOffersPanel({
   productId,
@@ -62,8 +25,9 @@ export function ProductOffersPanel({
 }) {
   const [sort, setSort] = useState("default");
   const [showOutOfStock, setShowOutOfStock] = useState(false);
-  const main = useOffers(productId, "available", true);
-  const oos = useOffers(productId, "out_of_stock", showOutOfStock);
+  const url = `/api/products/${encodeURIComponent(productId)}/offers?stock=`;
+  const main = useOffers<ProductOffersResponse>(url + "available", true, "product");
+  const oos = useOffers<ProductOffersResponse>(url + "out_of_stock", showOutOfStock, "product");
   const { data, loading, error } = main;
 
   const offers = data?.offers ?? [];

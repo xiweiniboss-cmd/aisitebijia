@@ -84,3 +84,20 @@ export function formatRelativeTime(value: string | null | undefined): string {
     minute: "2-digit",
   }).format(new Date(value));
 }
+
+export function stringValue(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+export function numberValue(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+export function stringMeta(meta: Record<string, unknown>, key: string): string | null {
+  return stringValue(meta[key]);
+}

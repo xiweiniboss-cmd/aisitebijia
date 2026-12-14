@@ -1,6 +1,6 @@
 "use client";
 
-import { inferCollectorKind } from "../../scripts/lib/collectors.mjs";
+import { collectorKind, inferCollectorKind } from "../../scripts/lib/collectors.mjs";
 
 import {
   AlertTriangle,
@@ -38,7 +38,7 @@ import type {
   OfferStatus,
   Source,
 } from "@/lib/types";
-import { formatCurrency, formatRelativeTime } from "@/lib/utils";
+import { formatCurrency, formatRelativeTime, numberValue, parseTags, stringMeta } from "@/lib/utils";
 
 /* ─── Types ─── */
 
@@ -74,11 +74,7 @@ type ProbeResult = {
 
 type AdminTab = "review" | "todo" | "history" | "collect" | "sources" | "manual" | "logs";
 
-type RowFeedback = {
-  id: string;
-  type: "success" | "error" | "info";
-  text: string;
-};
+type RowFeedback = Message & { id: string };
 
 const statusOptions: Array<[OfferStatus, string]> = [
   ["in_stock", "有货"],
@@ -141,27 +137,8 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
     [sources],
   );
 
-  const filteredReview = useMemo(() => {
-    if (!searchQuery.trim()) return reviewSubmissions;
-    const q = searchQuery.toLowerCase();
-    return reviewSubmissions.filter(
-      (s) =>
-        (s.name || "").toLowerCase().includes(q) ||
-        (s.parsedTitle || "").toLowerCase().includes(q) ||
-        s.url.toLowerCase().includes(q),
-    );
-  }, [reviewSubmissions, searchQuery]);
-
-  const filteredTodo = useMemo(() => {
-    if (!searchQuery.trim()) return collectorTodoSubmissions;
-    const q = searchQuery.toLowerCase();
-    return collectorTodoSubmissions.filter(
-      (s) =>
-        (s.name || "").toLowerCase().includes(q) ||
-        (s.parsedTitle || "").toLowerCase().includes(q) ||
-        s.url.toLowerCase().includes(q),
-    );
-  }, [collectorTodoSubmissions, searchQuery]);
+  const filteredReview = useMemo(() => filterSubmissions(reviewSubmissions, searchQuery), [reviewSubmissions, searchQuery]);
+  const filteredTodo = useMemo(() => filterSubmissions(collectorTodoSubmissions, searchQuery), [collectorTodoSubmissions, searchQuery]);
 
   const approvableSubmissionIds = useMemo(() => {
     const ids = new Set<string>();
@@ -202,21 +179,13 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
   const summary = useMemo(
     () => [
       { label: "渠道源", value: sources.length, icon: <Store key="s" size={15} /> },
-      { label: "标准商品", value: data.products.length, icon: <Database key="d" size={15} /> },
-      { label: "报价", value: data.rawOffers.length, icon: <FileInput key="f" size={15} /> },
+      { label: "标准商品", value: data.productCount, icon: <Database key="d" size={15} /> },
+      { label: "报价", value: data.offerCount, icon: <FileInput key="f" size={15} /> },
       { label: "待审核", value: reviewSubmissions.length, icon: <Inbox key="i" size={15} /> },
       { label: "采集待办", value: collectorTodoSubmissions.length, icon: <TerminalSquare key="t" size={15} /> },
     ],
-    [collectorTodoSubmissions.length, data.products.length, data.rawOffers.length, reviewSubmissions.length, sources.length],
+    [collectorTodoSubmissions.length, data.productCount, data.offerCount, reviewSubmissions.length, sources.length],
   );
-  const offerCountBySource = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const offer of data.rawOffers) {
-      if (!offer.sourceId) continue;
-      map.set(offer.sourceId, (map.get(offer.sourceId) || 0) + 1);
-    }
-    return map;
-  }, [data.rawOffers]);
   const sourceGroups = useMemo(() => groupSources(sources), [sources]);
   const selectedSources = useMemo(
     () => sources.filter((source) => selectedSourceIds.has(source.id)),
@@ -356,11 +325,10 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
       const result = await runSourceCollection(source);
       if (result.ok) {
         showRowFeedback(source.id, "success", `重采成功：采集到 ${result.offers || 0} 条报价。`);
-        router.refresh();
       } else {
         showRowFeedback(source.id, "error", result.message || "重采失败。");
-        router.refresh();
       }
+      router.refresh();
     } catch (error) {
       showRowFeedback(source.id, "error", error instanceof Error ? error.message : "网络错误。");
     } finally {
@@ -405,58 +373,32 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
     router.refresh();
   }
 
-  async function copyBrowserCommand(source: Source) {
-    const command = buildBrowserCollectCommand(source);
+  async function copySourceText(source: Source, text: string, success: string) {
     try {
-      await navigator.clipboard.writeText(command);
-      showRowFeedback(source.id, "success", "已复制本机浏览器采集命令。");
+      await navigator.clipboard.writeText(text);
+      showRowFeedback(source.id, "success", success);
     } catch {
-      showRowFeedback(source.id, "error", command);
+      showRowFeedback(source.id, "error", text);
     }
   }
 
-  async function copySourceCollectorContext(source: Source) {
-    const context = buildSourceCollectorContext(source);
-    try {
-      await navigator.clipboard.writeText(context);
-      showRowFeedback(source.id, "success", "已复制采集器开发上下文。");
-    } catch {
-      showRowFeedback(source.id, "error", context);
-    }
-  }
-
-  async function copySelectedBrowserCommands() {
+  async function copySelectedSources(context: boolean) {
     if (!selectedSources.length) return;
-    const commands = selectedSources
-      .map((source) => `# ${source.name}\n${buildSourceCollectCommand(source)}`)
-      .join("\n\n");
+    const text = context
+      ? selectedSources.map(buildSourceCollectorContext).join("\n\n---\n\n")
+      : selectedSources.map((source) => `# ${source.name}\n${buildSourceCollectCommand(source)}`).join("\n\n");
+    const label = context ? "采集器上下文" : "采集命令";
     try {
-      await navigator.clipboard.writeText(commands);
-      setGlobalMessage({ type: "success", text: `已复制 ${selectedSources.length} 个渠道的采集命令。` });
+      await navigator.clipboard.writeText(text);
+      setGlobalMessage({ type: "success", text: `已复制 ${selectedSources.length} 个渠道的${label}。` });
     } catch {
-      setGlobalMessage({ type: "error", text: commands });
-    }
-  }
-
-  async function copySelectedCollectorContexts() {
-    if (!selectedSources.length) return;
-    const context = selectedSources
-      .map((source) => buildSourceCollectorContext(source))
-      .join("\n\n---\n\n");
-    try {
-      await navigator.clipboard.writeText(context);
-      setGlobalMessage({ type: "success", text: `已复制 ${selectedSources.length} 个渠道的采集器上下文。` });
-    } catch {
-      setGlobalMessage({ type: "error", text: context });
+      setGlobalMessage({ type: "error", text });
     }
   }
 
   async function toggleSourceEnabled(source: Source, enabled = !source.enabled) {
     setLoadingAction(`toggle-source-${source.id}`);
-    const result = await requestWithMethod("/api/admin/sources", "PATCH", password, {
-      id: source.id,
-      enabled,
-    });
+    const result = await request("/api/admin/sources", password, { id: source.id, enabled }, "PATCH");
     setLoadingAction(null);
 
     if (result.ok && result.source) {
@@ -474,10 +416,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
     const updates: Record<string, Source> = {};
 
     for (const source of selectedSources) {
-      const result = await requestWithMethod("/api/admin/sources", "PATCH", password, {
-        id: source.id,
-        enabled,
-      });
+      const result = await request("/api/admin/sources", password, { id: source.id, enabled }, "PATCH");
       if (result.ok && result.source) {
         success++;
         updates[source.id] = result.source as Source;
@@ -498,10 +437,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
     if (!confirmed) return;
 
     setLoadingAction(`delete-source-${source.id}`);
-    const result = await requestWithMethod("/api/admin/sources", "DELETE", password, {
-      id: source.id,
-      deleteOffers: false,
-    });
+    const result = await request("/api/admin/sources", password, { id: source.id, deleteOffers: false }, "DELETE");
     setLoadingAction(null);
 
     if (result.ok) {
@@ -523,10 +459,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
     let success = 0;
 
     for (const source of selectedSources) {
-      const result = await requestWithMethod("/api/admin/sources", "DELETE", password, {
-        id: source.id,
-        deleteOffers: false,
-      });
+      const result = await request("/api/admin/sources", password, { id: source.id, deleteOffers: false }, "DELETE");
       if (result.ok) success++;
     }
 
@@ -561,10 +494,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
     event.preventDefault();
     setLoadingAction("manual-offer");
     const form = new FormData(event.currentTarget);
-    const tags = String(form.get("tags") || "")
-      .split(/[,，\n|｜]+/)
-      .map((item) => item.trim())
-      .filter(Boolean);
+    const tags = parseTags(String(form.get("tags") || ""));
     const priceValue = String(form.get("price") || "");
     const result = await request("/api/admin/manual-offer", password, {
       sourceName: String(form.get("sourceName") || ""),
@@ -582,15 +512,18 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
     setGlobalMessage(result.ok ? { type: "success", text: "手动报价已保存，刷新页面后可查看。" } : { type: "error", text: result.message || "保存失败。" });
   }
 
+  async function fetchSubmissions(status: ChannelSubmission["status"], currentPassword: string) {
+    const response = await fetch(`/api/admin/submissions?status=${status}`, {
+      headers: { "x-admin-password": currentPassword },
+    });
+    const json = await response.json().catch(() => ({ ok: false }));
+    return { response, json };
+  }
+
   async function refreshSubmissions(currentPassword: string) {
     try {
-      const response = await fetch("/api/admin/submissions?status=pending", {
-        headers: { "x-admin-password": currentPassword },
-      });
-      const json = await response.json().catch(() => ({ ok: false }));
-      if (response.ok && json.ok) {
-        setSubmissions(json.submissions || []);
-      }
+      const { response, json } = await fetchSubmissions("pending", currentPassword);
+      if (response.ok && json.ok) setSubmissions(json.submissions || []);
     } catch {
       /* ignore */
     }
@@ -600,20 +533,11 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
     if (historyLoading) return;
     setHistoryLoading(true);
     try {
-      const [approvedRes, rejectedRes] = await Promise.all([
-        fetch("/api/admin/submissions?status=approved", {
-          headers: { "x-admin-password": password },
-        }),
-        fetch("/api/admin/submissions?status=rejected", {
-          headers: { "x-admin-password": password },
-        }),
+      const history = await Promise.all([
+        fetchSubmissions("approved", password),
+        fetchSubmissions("rejected", password),
       ]);
-      const approvedJson = await approvedRes.json().catch(() => ({ ok: false }));
-      const rejectedJson = await rejectedRes.json().catch(() => ({ ok: false }));
-      const all: ChannelSubmission[] = [
-        ...(approvedJson.ok ? approvedJson.submissions : []),
-        ...(rejectedJson.ok ? rejectedJson.submissions : []),
-      ];
+      const all: ChannelSubmission[] = history.flatMap(({ json }) => json.ok ? json.submissions : []);
       all.sort((a, b) => new Date(b.reviewedAt || b.createdAt).getTime() - new Date(a.reviewedAt || a.createdAt).getTime());
       setHistorySubmissions(all);
     } catch {
@@ -621,6 +545,22 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
     } finally {
       setHistoryLoading(false);
     }
+  }
+
+  function removeSubmission(id: string) {
+    setSubmissions((prev) => prev.filter((item) => item.id !== id));
+    setProbeResults((prev) => omitKey(prev, id));
+  }
+
+  function dismissReviewed(id: string) {
+    setTimeout(() => {
+      removeSubmission(id);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }, 1500);
   }
 
   async function approveSubmission(
@@ -647,15 +587,10 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
             ? `已通过并入库：${result.source?.name || submission.url}，入库 ${imported} 条报价`
             : `已通过并加入渠道：${result.source?.name || submission.url}，等待下次采集`,
       );
-      setTimeout(() => {
-        setSubmissions((prev) => prev.filter((item) => item.id !== submission.id));
-        setProbeResults((prev) => omitKey(prev, submission.id));
-        setSelectedIds((prev) => { const next = new Set(prev); next.delete(submission.id); return next; });
-      }, 1500);
+      dismissReviewed(submission.id);
     } else {
       if (isAlreadyHandled(result.message)) {
-        setSubmissions((prev) => prev.filter((item) => item.id !== submission.id));
-        setProbeResults((prev) => omitKey(prev, submission.id));
+        removeSubmission(submission.id);
       }
       showRowFeedback(submission.id, "error", result.message || "通过失败。");
     }
@@ -708,15 +643,10 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
     setLoadingAction(null);
     if (result.ok) {
       showRowFeedback(submission.id, "success", "已拒绝该提交。");
-      setTimeout(() => {
-        setSubmissions((prev) => prev.filter((item) => item.id !== submission.id));
-        setProbeResults((prev) => omitKey(prev, submission.id));
-        setSelectedIds((prev) => { const next = new Set(prev); next.delete(submission.id); return next; });
-      }, 1500);
+      dismissReviewed(submission.id);
     } else {
       if (isAlreadyHandled(result.message)) {
-        setSubmissions((prev) => prev.filter((item) => item.id !== submission.id));
-        setProbeResults((prev) => omitKey(prev, submission.id));
+        removeSubmission(submission.id);
       }
       showRowFeedback(submission.id, "error", result.message || "拒绝失败。");
     }
@@ -741,8 +671,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
       });
       if (result.ok) {
         successCount++;
-        setSubmissions((prev) => prev.filter((s) => s.id !== item.id));
-        setProbeResults((prev) => omitKey(prev, item.id));
+        removeSubmission(item.id);
       }
     }
     setLoadingAction(null);
@@ -755,14 +684,12 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
 
   /* ─── Render ─── */
 
-  const toggleSelect = (id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
+  function toggleId(previous: Set<string>, id: string) {
+    const next = new Set(previous);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  }
 
   const selectAllApprovable = () => {
     if (selectedIds.size === approvableSubmissionIds.size && [...approvableSubmissionIds].every((id) => selectedIds.has(id))) {
@@ -770,15 +697,6 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
     } else {
       setSelectedIds(new Set(approvableSubmissionIds));
     }
-  };
-
-  const toggleSourceSelect = (id: string) => {
-    setSelectedSourceIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
   };
 
   const toggleAllSources = () => {
@@ -955,7 +873,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                         selectable={approvableSubmissionIds.has(submission.id)}
                         feedback={rowFeedback?.id === submission.id ? rowFeedback : null}
                         onToggleExpand={() => setExpandedId((prev) => (prev === submission.id ? null : submission.id))}
-                        onToggleSelect={() => toggleSelect(submission.id)}
+                        onToggleSelect={() => setSelectedIds((prev) => toggleId(prev, submission.id))}
                         onApprove={approveSubmission}
                         onProbe={probeSubmission}
                         onTodo={todoSubmission}
@@ -1195,7 +1113,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                     </button>
                     <button
                       type="button"
-                      onClick={copySelectedBrowserCommands}
+                      onClick={() => copySelectedSources(false)}
                       disabled={!selectedSourceIds.size}
                       className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#adb3b4]/30 bg-white px-3 text-xs font-medium text-[#5a6061] transition-colors hover:bg-[#f2f4f4] disabled:opacity-50"
                     >
@@ -1204,7 +1122,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                     </button>
                     <button
                       type="button"
-                      onClick={copySelectedCollectorContexts}
+                      onClick={() => copySelectedSources(true)}
                       disabled={!selectedSourceIds.size}
                       className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#adb3b4]/30 bg-white px-3 text-xs font-medium text-[#5a6061] transition-colors hover:bg-[#f2f4f4] disabled:opacity-50"
                     >
@@ -1242,14 +1160,14 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                   </div>
                   <SourceTable
                     groups={sourceGroups}
-                    offerCountBySource={offerCountBySource}
+                    offerCountBySource={data.offerCountBySource}
                     loadingAction={loadingAction}
                     feedback={rowFeedback}
                     selectedIds={selectedSourceIds}
-                    onToggleSelect={toggleSourceSelect}
+                    onToggleSelect={(id) => setSelectedSourceIds((prev) => toggleId(prev, id))}
                     onRetry={collectSource}
-                    onCopyBrowserCommand={copyBrowserCommand}
-                    onCopyCollectorContext={copySourceCollectorContext}
+                    onCopyBrowserCommand={(source) => copySourceText(source, buildBrowserCollectCommand(source), "已复制本机浏览器采集命令。")}
+                    onCopyCollectorContext={(source) => copySourceText(source, buildSourceCollectorContext(source), "已复制采集器开发上下文。")}
                     onToggleEnabled={toggleSourceEnabled}
                     onDeleteSource={deleteSourceRow}
                   />
@@ -1265,22 +1183,12 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                     <TextInput name="name" label="来源名称" placeholder="例如 Aisou智充" />
                     <TextInput name="entryUrl" label="入口链接" placeholder="https://example.com/" type="url" />
                     <TextInput name="baseUrl" label="主域名" placeholder="https://example.com" type="url" required={false} />
-                    <label className="block">
-                      <span className="mb-1 block text-xs font-medium text-[#5a6061]">采集方式</span>
-                      <select name="collectionMethod" className="h-10 w-full rounded-lg border border-[#adb3b4]/40 bg-white px-3 text-sm outline-none transition-colors focus:border-[#2d3435]">
-                        <option value="http">自动接口采集</option>
-                        <option value="browser">浏览器采集</option>
-                        <option value="manual">采集器待办</option>
-                      </select>
-                    </label>
-                    <label className="block">
-                      <span className="mb-1 block text-xs font-medium text-[#5a6061]">解析器</span>
-                      <select name="collectorKind" className="h-10 w-full rounded-lg border border-[#adb3b4]/40 bg-white px-3 text-sm outline-none transition-colors focus:border-[#2d3435]">
-                        {collectorKindOptions.map(([value, label]) => (
-                          <option key={value} value={value}>{label}</option>
-                        ))}
-                      </select>
-                    </label>
+                    <SelectField name="collectionMethod" label="采集方式" options={[
+                      ["http", "自动接口采集"],
+                      ["browser", "浏览器采集"],
+                      ["manual", "采集器待办"],
+                    ]} />
+                    <SelectField name="collectorKind" label="解析器" options={collectorKindOptions} />
                     <TextArea name="notes" label="备注" placeholder="采集限制、WAF、登录要求等" required={false} />
                     <SubmitButton loading={loadingAction === "source"} label="保存来源" />
                   </form>
@@ -1297,14 +1205,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                     <TextArea name="sourceTitle" label="原始商品名" placeholder="复制卡网里的完整商品名" />
                     <div className="grid grid-cols-2 gap-2">
                       <TextInput name="price" label="价格" placeholder="35" type="number" />
-                      <label className="block">
-                        <span className="mb-1 block text-xs font-medium text-[#5a6061]">状态</span>
-                        <select name="status" className="h-10 w-full rounded-lg border border-[#adb3b4]/40 bg-white px-3 text-sm outline-none transition-colors focus:border-[#2d3435]">
-                          {statusOptions.map(([value, label]) => (
-                            <option key={value} value={value}>{label}</option>
-                          ))}
-                        </select>
-                      </label>
+                      <SelectField name="status" label="状态" options={statusOptions} />
                     </div>
                     <TextInput name="url" label="购买链接" placeholder="https://example.com/item/xxx" type="url" />
                     <TextInput name="tags" label="标签" placeholder="无质保, 自动发货" required={false} />
@@ -1940,31 +1841,29 @@ function UrlLine({ label, href, tone = "muted" }: { label: string; href: string;
   );
 }
 
-function SourceTable({
-  groups,
-  offerCountBySource,
-  loadingAction,
-  feedback,
-  selectedIds,
-  onToggleSelect,
-  onRetry,
-  onCopyBrowserCommand,
-  onCopyCollectorContext,
-  onToggleEnabled,
-  onDeleteSource,
-}: {
-  groups: Array<{ label: string; sources: Source[] }>;
-  offerCountBySource: Map<string, number>;
-  loadingAction: string | null;
-  feedback: RowFeedback | null;
-  selectedIds: Set<string>;
+type SourceActions = {
   onToggleSelect: (id: string) => void;
   onRetry: (source: Source) => void;
   onCopyBrowserCommand: (source: Source) => void;
   onCopyCollectorContext: (source: Source) => void;
   onToggleEnabled: (source: Source, enabled?: boolean) => void;
   onDeleteSource: (source: Source) => void;
-}) {
+};
+
+function SourceTable({
+  groups,
+  offerCountBySource,
+  loadingAction,
+  feedback,
+  selectedIds,
+  ...actions
+}: {
+  groups: Array<{ label: string; sources: Source[] }>;
+  offerCountBySource: Map<string, number>;
+  loadingAction: string | null;
+  feedback: RowFeedback | null;
+  selectedIds: Set<string>;
+} & SourceActions) {
   return (
     <div className="overflow-hidden rounded-lg border border-[#adb3b4]/20">
       <div className="hidden grid-cols-[28px_1fr_70px_110px_110px_150px_240px] gap-3 border-b border-[#adb3b4]/20 bg-[#f2f4f4] px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#5a6061] md:grid">
@@ -1992,12 +1891,7 @@ function SourceTable({
                 deleteLoading={loadingAction === `delete-source-${source.id}`}
                 feedback={feedback?.id === source.id ? feedback : null}
                 selected={selectedIds.has(source.id)}
-                onToggleSelect={onToggleSelect}
-                onRetry={onRetry}
-                onCopyBrowserCommand={onCopyBrowserCommand}
-                onCopyCollectorContext={onCopyCollectorContext}
-                onToggleEnabled={onToggleEnabled}
-                onDeleteSource={onDeleteSource}
+                {...actions}
               />
             ))}
           </div>
@@ -2029,13 +1923,7 @@ function SourceTableRow({
   deleteLoading: boolean;
   feedback: RowFeedback | null;
   selected: boolean;
-  onToggleSelect: (id: string) => void;
-  onRetry: (source: Source) => void;
-  onCopyBrowserCommand: (source: Source) => void;
-  onCopyCollectorContext: (source: Source) => void;
-  onToggleEnabled: (source: Source, enabled?: boolean) => void;
-  onDeleteSource: (source: Source) => void;
-}) {
+} & SourceActions) {
   const displayMethod = resolvedCollectionMethod(source);
   const displayCollector = resolvedCollectorKind(source);
   const needsBrowser = sourceNeedsBrowser(source);
@@ -2187,56 +2075,54 @@ function RecentRunsPanel({ runs }: { runs: CrawlRun[] }) {
   );
 }
 
-function TextInput({
-  label,
-  name,
-  placeholder,
-  type = "text",
-  required = true,
-}: {
+type FieldProps = {
   label: string;
   name: string;
   placeholder: string;
-  type?: string;
   required?: boolean;
-}) {
+};
+
+function TextInput({ label, type = "text", required = true, ...field }: FieldProps & { type?: string }) {
   return (
     <label className="block">
       <span className="mb-1 block text-xs font-medium text-[#5a6061]">{label}</span>
       <input
-        name={name}
+        {...field}
         required={required}
         type={type}
         step={type === "number" ? "0.01" : undefined}
         min={type === "number" ? "0" : undefined}
-        placeholder={placeholder}
         className="h-10 w-full rounded-lg border border-[#adb3b4]/40 bg-white px-3 text-sm outline-none transition-colors focus:border-[#2d3435]"
       />
     </label>
   );
 }
 
-function TextArea({
-  label,
-  name,
-  placeholder,
-  required = true,
-}: {
-  label: string;
-  name: string;
-  placeholder: string;
-  required?: boolean;
-}) {
+function TextArea({ label, required = true, ...field }: FieldProps) {
   return (
     <label className="block">
       <span className="mb-1 block text-xs font-medium text-[#5a6061]">{label}</span>
       <textarea
-        name={name}
+        {...field}
         required={required}
         rows={3}
-        placeholder={placeholder}
         className="w-full resize-y rounded-lg border border-[#adb3b4]/40 bg-white px-3 py-2 text-sm outline-none transition-colors focus:border-[#2d3435]"
       />
+    </label>
+  );
+}
+
+function SelectField({ label, name, options }: {
+  label: string;
+  name: string;
+  options: [string, string][];
+}) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-xs font-medium text-[#5a6061]">{label}</span>
+      <select name={name} className="h-10 w-full rounded-lg border border-[#adb3b4]/40 bg-white px-3 text-sm outline-none transition-colors focus:border-[#2d3435]">
+        {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+      </select>
     </label>
   );
 }
@@ -2252,19 +2138,15 @@ function SubmitButton({ loading, label }: { loading: boolean; label: string }) {
 
 /* ─── Helpers ─── */
 
-async function request(path: string, password: string, body: unknown) {
-  const response = await fetch(path, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-admin-password": password,
-    },
-    body: JSON.stringify(body),
-  });
-  return response.json().catch(() => ({ ok: false, message: response.statusText }));
+function filterSubmissions(items: ChannelSubmission[], query: string) {
+  if (!query.trim()) return items;
+  const term = query.toLowerCase();
+  return items.filter((item) =>
+    [item.name, item.parsedTitle, item.url].some((value) => value?.toLowerCase().includes(term)),
+  );
 }
 
-async function requestWithMethod(path: string, method: string, password: string, body: unknown) {
+async function request(path: string, password: string, body: unknown, method = "POST") {
   const response = await fetch(path, {
     method,
     headers: {
@@ -2290,11 +2172,6 @@ function safeDomain(url: string): string | null {
   }
 }
 
-function stringMeta(meta: Record<string, unknown>, key: string): string | null {
-  const value = meta[key];
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
 function collectionMethodMeta(meta: Record<string, unknown>, key: string): CollectionMethod | null {
   const value = stringMeta(meta, key);
   if (value === "public_json" || value === "browser" || value === "http" || value === "manual") return value;
@@ -2302,12 +2179,7 @@ function collectionMethodMeta(meta: Record<string, unknown>, key: string): Colle
 }
 
 function collectorKindMeta(meta: Record<string, unknown>, key: string): CollectorKind | null {
-  const value = stringMeta(meta, key);
-  return isCollectorKind(value) ? value : null;
-}
-
-function isCollectorKind(value: string | null): value is CollectorKind {
-  return Boolean(value && collectorKindOptions.some(([kind]) => kind === value));
+  return collectorKind(stringMeta(meta, key));
 }
 
 function isRunnableCollector(value: CollectorKind | null): boolean {
@@ -2351,7 +2223,6 @@ function sourceHealthLabel(source: Source): string {
 function sourceHealthClass(source: Source): string {
   const base = "w-fit rounded-full px-2 py-0.5 text-xs font-medium";
   if (!source.enabled) return `${base} bg-[#f2f4f4] text-[#5a6061]`;
-  if (source.healthStatus === "healthy") return `${base} bg-[#e8f3ec] text-[#2f7a4b]`;
   if (source.healthStatus === "partial" || source.healthStatus === "retrying") return `${base} bg-[#fff7e8] text-[#7a541b]`;
   if (source.healthStatus === "failing") return `${base} bg-[#fbe9e7] text-[#9b3328]`;
   return `${base} bg-[#e8f3ec] text-[#2f7a4b]`;
@@ -2511,11 +2382,11 @@ function probeResultFromMeta(meta: Record<string, unknown>): ProbeResult | null 
     baseUrl: stringMeta(record, "baseUrl") || undefined,
     kind: stringMeta(record, "kind"),
     status,
-    offerCount: numberMeta(record, "offerCount") || 0,
+    offerCount: numberValue(record.offerCount) || 0,
     offers: Array.isArray(record.offers)
       ? record.offers.map(mapProbeOffer).filter((o): o is ProbeOffer => Boolean(o))
       : [],
-    ms: numberMeta(record, "ms") || undefined,
+    ms: numberValue(record.ms) || undefined,
     message: stringMeta(record, "message") || undefined,
     finishedAt: stringMeta(record, "finishedAt") || undefined,
   };
@@ -2530,23 +2401,13 @@ function mapProbeOffer(value: unknown): ProbeOffer | null {
   return {
     sourceStoreName: stringMeta(record, "sourceStoreName"),
     sourceTitle,
-    price: numberMeta(record, "price"),
+    price: numberValue(record.price),
     currency: stringMeta(record, "currency") || "CNY",
     status: offerStatusMeta(record, "status"),
     url,
     tags: Array.isArray(record.tags) ? record.tags.map(String).filter(Boolean) : [],
-    stockCount: numberMeta(record, "stockCount"),
+    stockCount: numberValue(record.stockCount),
   };
-}
-
-function numberMeta(meta: Record<string, unknown>, key: string): number | null {
-  const value = meta[key];
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string" && value.trim()) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  return null;
 }
 
 function offerStatusMeta(meta: Record<string, unknown>, key: string): OfferStatus {
