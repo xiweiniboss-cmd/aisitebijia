@@ -28,7 +28,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { FormEvent, ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   AdminSummary,
   ChannelSubmission,
@@ -72,7 +72,7 @@ type ProbeResult = {
   finishedAt?: string;
 };
 
-type AdminTab = "review" | "todo" | "history" | "collect" | "sources" | "manual" | "logs";
+type AdminTab = "chat" | "review" | "todo" | "history" | "collect" | "sources" | "manual" | "logs";
 
 type RowFeedback = Message & { id: string };
 
@@ -95,6 +95,17 @@ const collectorKindOptions: Array<[CollectorKind, string]> = [
 ];
 
 /* ─── Main Component ─── */
+
+const Chat = lazy(() => import("./Chat").catch(() => ({ default: () => null })));
+
+class AdminChat extends Component<{ password: string }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (this.state.failed) return null;
+    return <Suspense fallback={null}><Chat password={this.props.password} /></Suspense>;
+  }
+}
 
 export function AdminConsole({ data }: { data: AdminSummary }) {
   const router = useRouter();
@@ -195,9 +206,29 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
     () => data.crawlRuns.filter((r) => r.status === "failed").length,
     [data.crawlRuns],
   );
+  useEffect(() => {
+    if (!authed || !password) return;
+    let last = 0;
+    function activity() {
+      if (document.hidden || Date.now() - last < 30000) return;
+      last = Date.now();
+      void fetch("/api/admin/chat?action=presence", {
+        method: "POST", headers: { "x-admin-password": password },
+      }).catch(() => {});
+    }
+    activity();
+    window.addEventListener("pointerdown", activity);
+    window.addEventListener("keydown", activity);
+    return () => {
+      window.removeEventListener("pointerdown", activity);
+      window.removeEventListener("keydown", activity);
+    };
+  }, [authed, password]);
+
   const adminTabs: Array<{ id: AdminTab; label: string; count: number | null; icon: ReactNode }> = useMemo(
     () => [
       { id: "review", label: "审核", count: reviewSubmissions.length, icon: <Inbox size={15} /> },
+      { id: "chat", label: "对话", count: null, icon: <Inbox size={15} /> },
       { id: "todo", label: "待办", count: collectorTodoSubmissions.length, icon: <ClipboardList size={15} /> },
       { id: "history", label: "历史", count: null, icon: <History size={15} /> },
       { id: "collect", label: "采集", count: failedRunCount || null, icon: <RefreshCcw size={15} /> },
@@ -810,6 +841,10 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                 </button>
               ))}
             </nav>
+
+            {activeTab === "chat" && (
+              <div role="tabpanel" id="tabpanel-chat"><AdminChat password={password} /></div>
+            )}
 
             {/* Review tab */}
             {activeTab === "review" && (
