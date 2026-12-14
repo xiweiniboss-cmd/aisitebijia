@@ -6,7 +6,6 @@ import {
 } from "lucide-react";
 import { useOffers } from "./useOffers";
 import { OptionalFeedbackLink } from "./OptionalFeedbackLink";
-import { OptionalSiPet } from "./OptionalSiPet";
 import { InteractiveProductShowcase } from "./InteractiveProductShowcase";
 import "./explorer.css";
 import Link from "next/link";
@@ -268,7 +267,6 @@ export function PriceExplorer({ data }: { data: ExplorerData }) {
       <footer className="explorer-width">
         最低价只统计有货报价，缺货渠道可在商品页展开查看。价格、库存和售后规则以原平台为准。
       </footer>
-      <OptionalSiPet />
     </div>
   );
 }
