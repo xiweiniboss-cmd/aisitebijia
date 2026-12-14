@@ -12,35 +12,6 @@ export const metadata: Metadata = {
   },
 };
 
-// Run before hydration. A restored tab can still reference a removed build's
-// entry script. A new document also resets the browser's failed module map.
-const recoverAssets = `(() => {
-  if (location.pathname !== "/" && !location.pathname.startsWith("/products/")) return;
-  const url = new URL(location.href);
-  if (url.searchParams.has("__asset_retry")) {
-    url.searchParams.delete("__asset_retry");
-    try { history.replaceState(history.state, "", url.href); } catch {}
-    return;
-  }
-  let retrying = false;
-  function retry() {
-    if (retrying || !navigator.onLine) return;
-    retrying = true;
-    const current = new URL(location.href);
-    current.searchParams.set("__asset_retry", "1");
-    location.replace(current.href);
-  }
-  window.addEventListener("bijia:module-error", retry, { once: true });
-  window.addEventListener("error", event => {
-    const script = event.target;
-    if (script instanceof HTMLScriptElement && script.src && script.src.indexOf(location.origin + "/_next/static/") === 0) retry();
-  }, true);
-  window.addEventListener("unhandledrejection", event => {
-    const msg = String((event.reason && (event.reason.message || event.reason)) || "");
-    if (/Loading chunk|Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(msg)) retry();
-  }, { once: true });
-})();`;
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -48,7 +19,6 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="zh-CN" className="h-full antialiased" suppressHydrationWarning>
-      <head><script dangerouslySetInnerHTML={{ __html: recoverAssets }} /></head>
       <body className="min-h-full flex flex-col">
         {children}
         <GoogleAnalytics />

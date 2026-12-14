@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppLogo } from "@/components/AppLogo";
-import { OptionalFeedbackLink } from "@/components/OptionalFeedbackLink";
+import { FeedbackLink } from "@/components/FeedbackLink";
 
 export function ProductDetailHeader() {
   const [returnHref, setReturnHref] = useState("/");
@@ -22,7 +22,7 @@ export function ProductDetailHeader() {
           <AppLogo compact />
         </Link>
         <div className="detail-links flex items-center gap-3">
-          <OptionalFeedbackLink />
+          <FeedbackLink />
           <Link href={returnHref}>
             <ArrowLeft size={16} />
             返回首页

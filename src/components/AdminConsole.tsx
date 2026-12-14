@@ -1,6 +1,5 @@
 "use client";
 
-import { ChatInbox } from "./Conversation";
 import { collectorKind, inferCollectorKind } from "../../scripts/lib/collectors.mjs";
 
 import {
@@ -17,7 +16,6 @@ import {
   FileInput,
   History,
   Inbox,
-  MessageCircle,
   KeyRound,
   Loader2,
   Plus,
@@ -74,7 +72,7 @@ type ProbeResult = {
   finishedAt?: string;
 };
 
-type AdminTab = "chat" | "review" | "todo" | "history" | "collect" | "sources" | "manual" | "logs";
+type AdminTab = "review" | "todo" | "history" | "collect" | "sources" | "manual" | "logs";
 
 type RowFeedback = Message & { id: string };
 
@@ -200,7 +198,6 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
   const adminTabs: Array<{ id: AdminTab; label: string; count: number | null; icon: ReactNode }> = useMemo(
     () => [
       { id: "review", label: "审核", count: reviewSubmissions.length, icon: <Inbox size={15} /> },
-      { id: "chat", label: "对话", count: null, icon: <MessageCircle size={15} /> },
       { id: "todo", label: "待办", count: collectorTodoSubmissions.length, icon: <ClipboardList size={15} /> },
       { id: "history", label: "历史", count: null, icon: <History size={15} /> },
       { id: "collect", label: "采集", count: failedRunCount || null, icon: <RefreshCcw size={15} /> },
@@ -813,8 +810,6 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                 </button>
               ))}
             </nav>
-
-            {activeTab === "chat" && <ChatInbox password={password} />}
 
             {/* Review tab */}
             {activeTab === "review" && (
