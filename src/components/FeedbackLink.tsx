@@ -12,7 +12,7 @@ export function openFeedback() {
   window.dispatchEvent(new Event("open-feedback"));
 }
 
-// The header and the independently loaded pet share one status request.
+// Unread status is shared through one status request.
 let unread = 0;
 function subscribe(notify: () => void) {
   window.addEventListener("feedback-unread", notify);
