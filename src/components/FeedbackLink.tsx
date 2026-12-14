@@ -1,19 +1,57 @@
-import { ExternalLink, MessageCircle } from "lucide-react";
+import { MessageCircle } from "lucide-react";
+import { Component, lazy, Suspense } from "react";
 
-const feedbackUrl = "https://github.com/xiweiniboss-cmd/aisitebijia/issues";
+const Chat = lazy(() => import("./Chat").catch(() => ({ default: () => null })));
+const key = "si-chat:v1";
+export type Session = { sessionId: string; token: string };
+let memory: Session | null = null;
 
-export function FeedbackLink() {
-  return (
-    <a
-      href={feedbackUrl}
-      target="_blank"
-      rel="noreferrer"
-      className="inline-flex shrink-0 items-center gap-2 rounded-full bg-white px-3 py-2 text-sm font-semibold text-[#2d3435] shadow-[0_10px_30px_rgba(45,52,53,0.06)] ring-1 ring-[#adb3b4]/25 transition hover:-translate-y-0.5 hover:bg-[#f5f7f7] hover:text-[#202829]"
-      aria-label="前往 GitHub Issues 提交反馈"
-    >
-      <MessageCircle size={16} />
-      <span className="hidden sm:inline">反馈</span>
-      <ExternalLink size={14} className="hidden sm:block" />
-    </a>
-  );
+export function readSession(): Session | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || "null");
+    if (typeof value?.sessionId === "string" && typeof value.token === "string") return value;
+  } catch { /* Private browsing may disable storage. */ }
+  return memory;
+}
+
+function saveSession(value: Session | null) {
+  memory = value;
+  try {
+    if (value) localStorage.setItem(key, JSON.stringify(value));
+    else localStorage.removeItem(key);
+  } catch { /* Keep the session in memory. */ }
+}
+
+// Only the header owns the drawer. Neither entry depends on the pet chunk.
+export class FeedbackLink extends Component {
+  state = { open: false, failed: false };
+
+  open = () => this.setState({ open: true });
+
+  componentDidMount() {
+    window.addEventListener("open-feedback-chat", this.open);
+  }
+
+  componentWillUnmount() {
+    window.removeEventListener("open-feedback-chat", this.open);
+  }
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return (
+      <>
+        <button type="button" className="feedback-link" aria-haspopup="dialog" onClick={this.open}>
+          <MessageCircle size={16} />反馈
+        </button>
+        {this.state.open && !this.state.failed && (
+          <Suspense fallback={null}>
+            <Chat session={readSession()} saveSession={saveSession} close={() => this.setState({ open: false })} />
+          </Suspense>
+        )}
+      </>
+    );
+  }
 }

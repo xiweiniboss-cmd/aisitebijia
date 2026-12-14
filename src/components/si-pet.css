@@ -1,3 +1,5 @@
+@import "./si-scroll.css";
+
 .si-area {
   --si-height: 224px;
   position: fixed;
@@ -33,7 +35,8 @@ body:has(dialog[open], .explorer-search:focus-within) .si-area {
   filter: drop-shadow(0 5px 7px #0008);
 }
 .si-pet .si-character:active { cursor: grabbing }
-.si-character picture { pointer-events: none }
+.si-figure, .si-character picture { display: block; height: 100%; pointer-events: none }
+.si-figure { position: relative }
 .si-character img { height: 100%; width: auto; max-width: none }
 
 .si-pet .si-fold {
@@ -55,7 +58,7 @@ body:has(dialog[open], .explorer-search:focus-within) .si-area {
   content: "";
   width: 7px;
   height: 7px;
-  border: solid #54f2ce;
+  border: solid #a2b78e;
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg) translateY(-2px);
 }
@@ -76,67 +79,111 @@ body:has(dialog[open], .explorer-search:focus-within) .si-area {
   transform: translate(-11px, -16px);
 }
 
-.si-bubble {
-  position: absolute;
-  top: 4px;
-  right: calc(100% + 8px);
-  width: min(208px, 56vw);
-  padding: 12px 16px;
-  border-radius: 16px;
-  color: #f3f8ff;
-  background: #102432;
-  border: 1px solid #54f2ce80;
-  box-shadow: 0 8px 28px #0006;
-}
-.si-pet[data-left="true"] .si-bubble { left: calc(100% + 8px); right: auto }
-.si-bubble::after {
-  content: "";
-  position: absolute;
-  top: 42%;
-  right: -6px;
-  width: 11px;
-  height: 11px;
-  background: inherit;
-  border: inherit;
-  border-width: 1px 1px 0 0;
-  transform: rotate(45deg);
-}
-.si-pet[data-left="true"] .si-bubble::after { left: -6px; transform: rotate(225deg) }
-.si-bubble strong { color: #54f2ce; font-size: 16px }
-.si-bubble p { margin: 5px 0 10px; font-size: 14px; line-height: 1.6 }
-.si-bubble button {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 40px;
-  height: 40px;
-  font-size: 22px;
-  color: #bdd1dd;
-}
-.si-bubble a { background: #54f2ce; color: #062821; padding: 7px 14px }
-.si-bubble a:hover { background: #9affea }
-.si-bubble a span { display: inline }
-
 @media (max-width: 560px) {
   .si-area { --si-height: 152px }
 }
 @media (max-height: 580px), (orientation: landscape) and (max-width: 960px) {
   .si-area { --si-height: min(132px, 32dvh) }
-  .si-bubble { top: 0; padding: 6px 12px }
-  .si-bubble p { margin: 2px 0 6px; font-size: 13px }
 }
 @media (max-height: 430px) and (max-width: 740px) {
   .si-area { --si-height: 92px }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .si-pet[data-folded="false"] .si-character:not(:active) img {
-    animation: si-float 4s ease-in-out infinite;
-  }
-}
-@keyframes si-float {
-  50% { transform: translateY(-3px) }
 }
 
 /* Leave room for price links and actions while scrolling through offers. */
 .si-pet[data-crowded="true"][data-folded="true"] .si-character { transform: translateX(20px) }
 .si-pet[data-crowded="true"][data-folded="true"][data-left="true"] .si-character { transform: translateX(-20px) }
+
+/* Reserve room beside the exhibit. The rotation controls keep their own row. */
+@media (max-width: 1100px) {
+  .explorer:has(.si-area[data-ready="true"] .si-pet[data-folded="false"][data-left="false"]) .exhibit-scene {
+    right: min(24vw, 122px);
+  }
+  .explorer:has(.si-area[data-ready="true"] .si-pet[data-folded="false"][data-left="true"]) .exhibit-scene {
+    left: min(24vw, 122px);
+  }
+  .explorer:has(.si-area[data-ready="true"] .si-pet[data-folded="false"][data-left="true"]) .exhibit .pass-tools {
+    left: calc(2% - min(24vw, 122px));
+  }
+}
+
+.si-unread {
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  min-width: 22px;
+  padding: 0 5px;
+  background: #b12e28;
+  color: white;
+  border-radius: 12px;
+  border: 1px solid #fff4d9;
+  font: bold 12px/20px system-ui, sans-serif;
+  text-align: center;
+}
+.si-pet[data-folded="true"] .si-unread { top: -9px; left: 0; right: auto }
+.si-pet[data-folded="true"][data-left="true"] .si-unread { left: 25px }
+
+.si-pet .si-bubble {
+  --art: 136px;
+  --overhang: 39px;
+  position: absolute;
+  right: calc(100% + 6px);
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto 1fr;
+  gap: 6px 10px;
+  width: min(366px, 100vw - var(--si-height) * .543 - 80px);
+  padding-block: 9px 12px;
+  filter: drop-shadow(0 5px 10px #071b2480);
+  transform-origin: right center;
+}
+.si-pet[data-left="true"] .si-bubble { left: calc(100% + 10px); right: auto; transform-origin: left center }
+.si-pet[data-folded="true"][data-left="true"] .si-bubble { left: 54px }
+.si-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.si-bubble small { color: #43573d; font-size: 12px }
+.si-bubble small::before { content: "◆"; font-size: 8px; margin-right: 4px }
+.si-bubble button:not(.si-chat) {
+  position: absolute;
+  top: -16px;
+  right: -12px;
+  width: 32px;
+  height: 32px;
+  font-size: 20px;
+  line-height: 1;
+  background: radial-gradient(closest-side, var(--paper) 76%, #a0b892 77% 84%, transparent 86%);
+  z-index: 2;
+}
+.si-bubble p { font-size: 14px; line-height: 1.55; font-weight: 500 }
+.si-bubble .si-chat {
+  flex: none;
+  padding: 6px 12px;
+  color: #fafff4;
+  background: #496542;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 4px 13px;
+}
+.si-bubble .si-chat::after { content: " →" }
+.si-bubble .si-chat:hover { background: #375032 }
+@media (max-width: 560px) {
+  .si-pet .si-bubble { --art: 105px; --overhang: 32px; width: min(350px, 100vw - 140px); gap: 6px; padding-inline-start: 12px }
+  .si-bubble small { font-size: 11px }
+  .si-bubble .si-chat { padding-inline: 8px }
+}
+@media (max-width: 370px) {
+  .si-pet .si-bubble { --art: 80px; --overhang: 24px; width: calc(100vw - 133px) }
+  .si-bubble strong { width: 24px; height: 24px; font-size: 15px }
+  .si-bubble .si-chat::after, .si-bubble small::before { content: none }
+  .si-bubble .si-chat { padding-inline: 5px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .si-bubble { animation: si-unroll .22s cubic-bezier(.2,.8,.2,1) }
+}
+@keyframes si-unroll {
+  from { opacity: 0; transform: scaleX(.78) }
+}

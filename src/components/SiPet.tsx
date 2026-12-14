@@ -1,4 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import type { Session } from "./FeedbackLink";
+import { SiIdle } from "./SiIdle";
 import "./si-pet.css";
 
 const storageKey = "si-pet:v1";
@@ -46,18 +48,89 @@ function dockSpace(rect: DOMRect, x: number, width: number, height: number) {
   return { top, bottom };
 }
 
-export default function SiPet({ feedback }: { feedback: ReactNode }) {
+const lines = [
+  "管理员，别急着下单。多比两家，省下的茶钱归我。",
+  "管理员，这报价不对劲？把截图给我，我去问个明白。",
+  "管理员，渠道打不开就来找我。才没特意等你呢。",
+  "管理员，又发现新渠道了？说来听听，兴许我会夸你。",
+  "管理员，低价可不等于划算。看清是月卡还是周卡了吗？",
+  "管理员，想找的订阅没上榜？写给我，别一个人翻到天黑。",
+  "管理员，有货却买不了？报上渠道名，我替你跑一趟。",
+];
+
+function avoidActions(x: number, y: number, top: number, bottom: number) {
+  // Probe only the column below the avatar, even on pages with many quotes.
+  for (const dy of [2, 22, 42]) {
+    const action = document.elementsFromPoint(x, y + dy)
+      .find((el) => el.matches(".listing-price a, .offer-action a, .catalog-table a, .exhibit-info a"));
+    if (!action) continue;
+    const box = action.getBoundingClientRect();
+    return box.top - 50 >= top ? box.top - 50 : Math.min(box.bottom + 6, bottom - 44);
+  }
+  return y;
+}
+
+export default function SiPet({ readSession }: { readSession: () => Session | null }) {
+  const [line, setLine] = useState(lines[0]);
+  const [unread, setUnread] = useState(0);
+  const [presence, setPresence] = useState("正在连线…");
   const [dock, setDock] = useState(readDock);
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [crowded, setCrowded] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [held, setHeld] = useState(false);
   const folded = dock.folded || (crowded && !expanded);
   const area = useRef<HTMLDivElement>(null);
   const slot = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const drag = useRef<Drag | null>(null);
   const moved = useRef(false);
+
+  useEffect(() => {
+    if (status !== "ready") return;
+    let previous = 0;
+    let pending: AbortController | undefined;
+    async function refresh() {
+      pending?.abort();
+      if (document.hidden || document.querySelector(".chat-sheet[open]")) return;
+      const session = readSession();
+      pending = new AbortController();
+      try {
+        const response = await fetch("/api/chat/status" + (session ? "?sessionId=" + encodeURIComponent(session.sessionId) : ""), {
+          headers: session ? { "x-chat-token": session.token } : {},
+          cache: "no-store", signal: pending.signal,
+        });
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        setPresence(data.presence);
+        setUnread(data.unread);
+        if (data.unread > previous) {
+          setLine("管理员，站长回复你啦！");
+          setOpen(true);
+        }
+        previous = data.unread;
+      } catch (error) {
+        if (!(error instanceof Error && error.name === "AbortError")) setPresence("暂时无法连线");
+      }
+    }
+    function onChat() {
+      setOpen(false);
+      setUnread(0);
+      previous = 0;
+      void refresh();
+    }
+    const timer = setInterval(refresh, 25000);
+    void refresh();
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("feedback-visibility", onChat);
+    return () => {
+      clearInterval(timer);
+      pending?.abort();
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("feedback-visibility", onChat);
+    };
+  }, [readSession, status]);
 
   function save(next: Dock) {
     setDock(next);
@@ -73,6 +146,7 @@ export default function SiPet({ feedback }: { feedback: ReactNode }) {
     const bounds = area.current;
     const pet = slot.current;
     if (!bounds || !pet) return;
+    const bubble = pet.querySelector<HTMLElement>(".si-bubble");
 
     // Measure the expanded footprint even when folded, so the automatic
     // avatar doesn't oscillate between sizes as the price list scrolls by.
@@ -88,8 +162,16 @@ export default function SiPet({ feedback }: { feedback: ReactNode }) {
       const limit = tight ? rect.bottom : bottom;
 
       const preferred = rect.top + (rect.height - size) * dock.heightRatio;
-      pet.style.top = Math.min(limit - size, Math.max(top, preferred)) - rect.top + "px";
+      let y = Math.min(limit - size, Math.max(top, preferred));
+      if (folded) y = avoidActions(dock.left ? rect.left + 32 : rect.right - 32, y, rect.top, rect.bottom);
+      pet.style.top = y - rect.top + "px";
       pet.style.left = (dock.left ? 0 : rect.width - (folded ? 44 : width)) + "px";
+      if (bubble) {
+        // The scroll's rollers extend 12px beyond the paper on both ends.
+        const edge = 12;
+        const paperTop = Math.min(y + edge, rect.bottom - bubble.offsetHeight - edge);
+        bubble.style.top = Math.max(rect.top + edge, paperTop) - y + "px";
+      }
     }
 
     function scroll() {
@@ -101,12 +183,13 @@ export default function SiPet({ feedback }: { feedback: ReactNode }) {
     const observer = new ResizeObserver(place);
     observer.observe(bounds);
     observer.observe(pet);
+    if (bubble) observer.observe(bubble);
     window.addEventListener("scroll", scroll, { passive: true });
     return () => {
       observer.disconnect();
       window.removeEventListener("scroll", scroll);
     };
-  }, [dock, folded, status]);
+  }, [dock, folded, status, open]);
 
   function closeBubble() {
     setOpen(false);
@@ -128,6 +211,7 @@ export default function SiPet({ feedback }: { feedback: ReactNode }) {
     if (folded) return;
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
+      setHeld(true);
       drag.current = {
         id: event.pointerId, x: event.clientX, y: event.clientY, origin: slot.current.getBoundingClientRect(),
       };
@@ -152,6 +236,7 @@ export default function SiPet({ feedback }: { feedback: ReactNode }) {
   function finish(event: PointerEvent<HTMLButtonElement>) {
     if (drag.current?.id !== event.pointerId || !slot.current || !area.current) return;
     drag.current = null;
+    setHeld(false);
     if (!moved.current) return;
     const rect = area.current.getBoundingClientRect();
     const box = slot.current.getBoundingClientRect();
@@ -177,15 +262,20 @@ export default function SiPet({ feedback }: { feedback: ReactNode }) {
               setExpanded(true);
               save({ ...dock, folded: false });
             } else {
+              if (!open) setLine(unread ? "管理员，站长回复你啦！" : lines[Math.floor(Math.random() * lines.length)]);
               setOpen(!open);
             }
           }}>
-          <picture>
-            <source type="image/webp" srcSet="/pet/si.webp" />
-            <img loading="lazy" src="/pet/si.png" alt="" width="243" height="448" draggable={false}
-              onLoad={() => setStatus("ready")} onError={() => setStatus("failed")} />
-          </picture>
+          <span className="si-figure">
+            <picture>
+              <source type="image/webp" srcSet="/pet/si.webp" />
+              <img loading="lazy" src="/pet/si.png" alt="" width="243" height="448" draggable={false}
+                onLoad={() => setStatus("ready")} onError={() => setStatus("failed")} />
+            </picture>
+            {status === "ready" && !folded && !open && !held && <SiIdle left={dock.left} />}
+          </span>
         </button>
+        {unread > 0 && <span className="si-unread" aria-label={unread + " 条未读消息"}>{Math.min(99, unread)}</span>}
         {!folded && (
           <button className="si-fold" type="button" aria-label="收起桌宠祀"
             onClick={() => {
@@ -193,12 +283,19 @@ export default function SiPet({ feedback }: { feedback: ReactNode }) {
               trigger.current?.focus({ preventScroll: true });
             }}>收起</button>
         )}
-        {open && !folded && (
-          <div className="si-bubble" role="dialog" aria-label="祀的提示">
+        {open && (!folded || unread > 0) && (
+          <div className="si-bubble si-scroll" role="dialog" aria-label="祀的提示">
+            <span className="si-ink" aria-hidden="true" />
             <strong>祀</strong>
             <button type="button" aria-label="关闭提示" onClick={closeBubble}>×</button>
-            <p>博士，发现报价有误？<br />把商品和渠道告诉我吧。</p>
-            {feedback}
+            <p>{line}</p>
+            <div className="si-actions">
+              <small>{presence}</small>
+              <button className="si-chat" type="button" onClick={() => {
+                setOpen(false);
+                window.dispatchEvent(new Event("open-feedback-chat"));
+              }}>我需要反馈</button>
+            </div>
           </div>
         )}
       </div>
