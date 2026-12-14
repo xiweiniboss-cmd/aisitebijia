@@ -8,7 +8,7 @@ import type { ExplorerProductSummary } from "@/lib/types";
 import { formatCurrency } from "@/lib/utils";
 import { BrandIcon } from "./BrandIcon";
 import { CardFace, ProductCard } from "./ProductCard";
-import { cardData } from "./cardData";
+import { cardData, nextShowcaseTier } from "./cardData";
 
 // Start with one popular product per platform, then include the rest of the catalog.
 function orderShowcase(products: ExplorerProductSummary[]) {
@@ -32,14 +32,19 @@ export function InteractiveProductShowcase({ products, hrefFor, children }: {
 }) {
   const deck = useMemo(() => orderShowcase(products), [products]);
   const [index, setIndex] = useState(0);
+  const scene = useRef<HTMLDivElement>(null);
   const start = useRef<{ id: number; x: number } | null>(null);
   const count = deck.length;
   const position = count ? index % count : 0;
   const current = deck[position];
   if (!current) return <section className="explorer-hero">{children}</section>;
 
+  const next = nextShowcaseTier(current, deck);
   const change = (delta: number) => setIndex((value) => (value + delta + count) % count);
   const nearby = (delta: number) => deck[(position + delta + count) % count];
+  function focusCard() {
+    requestAnimationFrame(() => scene.current?.querySelector<HTMLElement>(".pass-grip")?.focus({ preventScroll: true }));
+  }
   function beginSwipe(e: PointerEvent<HTMLDivElement>) {
     if (!e.isPrimary || e.button !== 0 || (e.target as Element).closest(".pass-grip,button")) return;
     start.current = { id: e.pointerId, x: e.clientX };
@@ -60,19 +65,24 @@ export function InteractiveProductShowcase({ products, hrefFor, children }: {
         onKeyDown={(e) => {
           if (e.key === "PageUp" || e.key === "PageDown") {
             e.preventDefault();
-            const scene = e.currentTarget;
             change(e.key === "PageUp" ? -1 : 1);
-            requestAnimationFrame(() => scene.querySelector<HTMLElement>(".pass-grip")?.focus({ preventScroll: true }));
+            focusCard();
           }
         }}>
-        <div className="exhibit-scene">
+        <div className="exhibit-scene" ref={scene}>
           {count > 1 && [-1, 1].map((delta) => (
             <div key={delta} className={`exhibit-wing ${delta < 0 ? "left-wing" : "right-wing"}`}
               data-platform={nearby(delta).platform} aria-hidden="true">
               <CardFace product={cardData(nearby(delta))} />
             </div>
           ))}
-          <ProductCard key={current.id} product={cardData(current)} />
+          <ProductCard key={current.id} product={cardData(current)} nextTier={next ? {
+            name: next.displayName,
+            select: () => {
+              setIndex(deck.indexOf(next));
+              focusCard();
+            },
+          } : null} />
         </div>
         {count > 1 && (
           <div className="exhibit-switch" aria-label="左右滑动切换商品" role="group">

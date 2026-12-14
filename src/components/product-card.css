@@ -39,6 +39,24 @@
 
 .pass-grip::before { content: ""; position: absolute; inset: -16% -5%; border-radius: inherit }
 .pass-grip:active { cursor: grabbing }
+.pass-next {
+  position: absolute;
+  top: 114%;
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: 145%;
+  padding: 3px 10px;
+  border: 1px solid #9dc8f138;
+  border-radius: 15px;
+  background: #071e34eb;
+  color: var(--edge);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
 .pass-solid, .exhibit-wing {
   container-type: inline-size;
   transform-style: preserve-3d;
@@ -174,7 +192,11 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .pass-grip { animation: pass-arrive .42s ease-out, pass-float 3.6s ease-in-out .42s }
+  .pass-grip {
+    --arrival: .42s;
+    animation: pass-arrive var(--arrival) ease-out, pass-float 3.6s ease-in-out var(--arrival);
+  }
+  .exhibit .pass-grip { --arrival: .3s }
   .pass-grip[data-touched] { animation: none }
   @keyframes pass-arrive {
     from { opacity: .4; transform: perspective(800px) translate3d(12%, 0, -95px) rotateY(20deg) }

@@ -10,6 +10,8 @@ import "./product-card.css";
 type CardProduct = ReturnType<typeof cardData>;
 
 const initial = { x: 10, y: -19 };
+const tapDistance = 6;
+const tapDuration = 300;
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const radians = Math.PI / 180;
 const faceNormal = (x: number, y: number) => Math.cos(x * radians) * Math.cos(y * radians);
@@ -17,6 +19,7 @@ const shortest = (angle: number) => angle - 360 * Math.round(angle / 360);
 
 type Drag = {
   id: number;
+  canTap: boolean;
   left: number;
   top: number;
   time: number;
@@ -24,6 +27,10 @@ type Drag = {
   vy: number;
   scale: number;
 };
+
+function withinTapDistance(e: PointerEvent<HTMLDivElement>, d: Drag) {
+  return Math.hypot(e.clientX - d.left, e.clientY - d.top) <= tapDistance;
+}
 
 export function CardFace({ product }: { product: CardProduct }) {
   return (
@@ -38,7 +45,11 @@ export function CardFace({ product }: { product: CardProduct }) {
   );
 }
 
-export function ProductCard({ product }: { product: CardProduct }) {
+export function ProductCard({ product, nextTier }: {
+  product: CardProduct;
+  // The showcase passes null for a single tier. Standalone cards keep immediate rotation.
+  nextTier?: { name: string; select: () => void } | null;
+}) {
   const instructions = useId();
   const solid = useRef<HTMLDivElement>(null);
   const angle = useRef({ ...initial });
@@ -60,7 +71,8 @@ export function ProductCard({ product }: { product: CardProduct }) {
     node.style.setProperty("--light", `${48 - 45 * Math.sin(x * radians)}%`);
   }
 
-  function describe() {
+  function finishRotation() {
+    frame.current = 0;
     const { x, y } = angle.current;
     const normal = faceNormal(x, y);
     setStatus(Math.abs(normal) < 0.12 ? "侧面" : normal > 0 ? "正面" : "背面");
@@ -77,7 +89,7 @@ export function ProductCard({ product }: { product: CardProduct }) {
       if (progress < 1) frame.current = requestAnimationFrame(step);
       else {
         paint(x, y);
-        describe();
+        finishRotation();
       }
     }
     step(start);
@@ -85,19 +97,31 @@ export function ProductCard({ product }: { product: CardProduct }) {
 
   function begin(e: PointerEvent<HTMLDivElement>) {
     if (!e.isPrimary || e.button !== 0 || drag.current) return;
+    // A press that stops a turn or inertia is never a tap.
+    const canTap = nextTier !== undefined && !frame.current;
     cancelAnimationFrame(frame.current);
-    e.currentTarget.dataset.touched = "true";
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = {
+      canTap,
       id: e.pointerId, left: e.clientX, top: e.clientY, time: e.timeStamp, vx: 0, vy: 0,
       scale: 240 / e.currentTarget.clientWidth,
     };
-    setStatus("旋转中");
+    if (!canTap) {
+      e.currentTarget.dataset.touched = "true";
+      setStatus("旋转中");
+    }
   }
 
   function move(e: PointerEvent<HTMLDivElement>) {
     const d = drag.current;
     if (!d || e.pointerId !== d.id) return;
+    // Keep the original coordinates and time until the gesture becomes a drag.
+    if (d.canTap) {
+      if (withinTapDistance(e, d)) return;
+      d.canTap = false;
+      e.currentTarget.dataset.touched = "true";
+      setStatus("旋转中");
+    }
     const dt = Math.max(8, e.timeStamp - d.time);
     const dx = -(e.clientY - d.top) * d.scale;
     const dy = (e.clientX - d.left) * d.scale;
@@ -114,10 +138,16 @@ export function ProductCard({ product }: { product: CardProduct }) {
     if (!d || e.pointerId !== d.id) return;
     drag.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    if (d.canTap) {
+      if (e.type === "pointerup" && e.timeStamp - d.time <= tapDuration && withinTapDistance(e, d)) {
+        nextTier?.select();
+      }
+      return;
+    }
     const { vx, vy } = d;
     const speed = Math.hypot(vx, vy);
     if (e.type !== "pointerup" || reduced() || e.timeStamp - d.time > 85 || speed < 0.02) {
-      describe();
+      finishRotation();
       return;
     }
     // Integrate a damped velocity in elapsed time, capping travel even on a fast flick.
@@ -129,13 +159,18 @@ export function ProductCard({ product }: { product: CardProduct }) {
       const distance = gain * 150 * (1 - Math.exp(-elapsed / 150));
       paint(from.x + vx * distance, from.y + vy * distance);
       if (elapsed < 720 && !reduced()) frame.current = requestAnimationFrame(coast);
-      else describe();
+      else finishRotation();
     }
     frame.current = requestAnimationFrame(coast);
   }
 
   function keyboard(e: KeyboardEvent<HTMLDivElement>) {
     if (drag.current) return;
+    if (e.key === "Enter" && e.shiftKey && nextTier !== undefined) {
+      e.preventDefault();
+      if (!e.repeat && !frame.current) nextTier?.select();
+      return;
+    }
     e.currentTarget.dataset.touched = "true";
     const { x, y } = angle.current;
     switch (e.key) {
@@ -154,7 +189,9 @@ export function ProductCard({ product }: { product: CardProduct }) {
   return (
     <div className="pass-view" data-platform={product.platform}>
       <div
-        className="pass-grip" tabIndex={0} role="group" aria-label={`${product.displayName} 三维商品卡`}
+        className="pass-grip" tabIndex={0} role="group"
+        aria-label={`${product.displayName} 三维商品卡${nextTier ? `，点击查看 ${nextTier.name}` : ""}`}
+        aria-keyshortcuts={nextTier ? "Shift+Enter" : undefined}
         aria-describedby={instructions} onKeyDown={keyboard}
         onPointerDown={begin} onPointerMove={move} onPointerUp={finish}
         onPointerCancel={finish} onLostPointerCapture={finish}
@@ -173,8 +210,10 @@ export function ProductCard({ product }: { product: CardProduct }) {
             <small suppressHydrationWarning>最近更新　{formatRelativeTime(product.latestSeenAt)}</small>
           </div>
         </div>
+        {nextTier && <span className="pass-next" aria-hidden="true">点击看 {nextTier.name}</span>}
         <span className="sr-only" id={instructions}>
-          拖动或按方向键旋转，回车翻面，Home 键复位。{product.productType}，
+          {nextTier && "按 Shift + Enter 查看同平台下一档。"}
+          拖动或按方向键旋转，回车或空格翻面，Home 键复位。{product.productType}，
           有货最低价 {formatCurrency(product.lowestPrice, product.currency)}，有货 {product.inStockCount}，
           共 {product.offerCount} 个渠道。最近更新 <span suppressHydrationWarning>{formatRelativeTime(product.latestSeenAt)}</span>。
         </span>
