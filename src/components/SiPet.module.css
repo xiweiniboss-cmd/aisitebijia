@@ -20,6 +20,7 @@
 :global(body:has(.explorer-suggestions)) .pet { z-index: 4 }
 
 .pet .handle {
+  position: relative;
   width: 100%;
   aspect-ratio: 354 / 640;
   cursor: grab;
@@ -35,9 +36,9 @@
 .pet :focus-visible { outline: 2px solid #54f2ce; outline-offset: 2px }
 
 .prompt {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  right: calc(12px - var(--edge));
+  position: fixed;
+  top: 80px;
+  right: 12px;
   width: min(264px, 100vw - 24px);
   max-height: calc(100dvh - var(--size) - 110px);
   overflow: auto;
@@ -50,12 +51,11 @@
   color: #f3f8ff;
 }
 .pet[data-side=left] .prompt {
-  left: calc(12px - var(--edge));
+  left: 12px;
   right: auto;
   border-radius: 16px 16px 16px 4px;
 }
-.pet[data-below=true] .prompt { top: calc(100% + 8px); bottom: auto }
-.prompt button {
+.prompt div button {
   display: grid;
   place-items: center;
   width: 32px;
@@ -64,8 +64,9 @@
   cursor: pointer;
   color: #a8bacd;
 }
-.prompt button:hover { background: #1b3041 }
-.prompt a {
+.prompt div button:hover { background: #1b3041 }
+.prompt .chat {
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -76,28 +77,32 @@
   color: #062821;
   font-weight: 700;
 }
-.prompt a:hover { background: #8efbe1 }
+.prompt .chat:hover { background: #8efbe1 }
+.pet:has(.prompt[data-nav]) { z-index: 16 }
+.prompt[data-nav] { right: auto; border-radius: 16px }
+.prompt > span { display: none }
+.prompt[data-compact] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px 2px 10px;
+  font-size: 13px;
+  max-height: none;
+}
+.prompt[data-compact] > div { display: contents }
+.prompt[data-compact] div button { order: 1 }
+.prompt[data-compact] p, .prompt[data-compact] .chat svg { display: none }
+.prompt[data-compact] > span { display: inline }
+.prompt[data-compact] .chat { padding: 5px 9px; margin: 0 }
 
 @media (max-width: 560px), (max-height: 450px) {
   .pet { --size: 86px }
-}
-@media (max-height: 550px) {
-  .pet[data-side] .prompt {
-    position: fixed;
-    top: auto;
-    bottom: 12px;
-    right: 80px;
-    width: min(264px, 100vw - 92px);
-    max-height: calc(100dvh - 96px);
-    border-radius: 16px;
-  }
-  .pet[data-side=left] .prompt { left: 80px; right: auto }
 }
 @media (prefers-reduced-motion: no-preference) {
   .handle:active picture { transform: scale(.96) }
   .prompt { animation: appear .16s ease-out }
   @keyframes appear {
-    from { opacity: 0; transform: scale(.96) }
-    to { opacity: 1; transform: scale(1) }
+    from { opacity: 0 }
+    to { opacity: 1 }
   }
 }

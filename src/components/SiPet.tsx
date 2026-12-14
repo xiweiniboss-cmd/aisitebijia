@@ -1,8 +1,8 @@
 "use client";
 
-import { ExternalLink, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
-import { feedbackUrl } from "./FeedbackLink";
+import { MessageCircle, X } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { openFeedback, UnreadBadge } from "./FeedbackLink";
 import styles from "./SiPet.module.css";
 
 const positionKey = "aisitebijia.si.position.v1";
@@ -54,12 +54,58 @@ function dock(pet: HTMLElement, { side, bottom }: Position) {
     }
   }
   pet.dataset.side = side;
-  pet.dataset.below = String(y - minTop < height - y - size);
   pet.style.setProperty("--room", Math.max(16, room) + "px");
   pet.style.setProperty("--bottom", height - y - size + "px");
 }
 
+// Fit the prompt into a free vertical gap, without moving the saved pet position.
+function placePrompt(prompt: HTMLElement, handle: HTMLElement) {
+  const pet = handle.getBoundingClientRect();
+  const box = prompt.getBoundingClientRect();
+  const height = prompt.scrollHeight + 2;
+  const targets = document.querySelectorAll(
+    ".explorer-stats, .product-stats, .explorer-search, .explorer-suggestions, .pass-tools, " +
+    ".exhibit-switch, .exhibit-info, .catalog-platforms, .catalog-toolbar, .catalog-active, .catalog-filters, " +
+    ".quote-controls, .oos-section summary, .listing-price a, .offer-action a, .catalog-table a",
+  );
+  const blocks = [pet, ...Array.from(targets, el => el.getBoundingClientRect())]
+    .filter(r => r.height && r.bottom > minTop && r.top < innerHeight && r.left < box.right && r.right > box.left)
+    .sort((a, b) => a.top - b.top);
+  let start = minTop;
+  const gaps = [];
+  for (const block of [...blocks, { top: innerHeight, bottom: innerHeight }]) {
+    const space = block.top - 8 - start;
+    if (space > 0) {
+      const top = Math.max(start, Math.min(pet.bottom + 8, block.top - 8 - height));
+      gaps.push({ top, space, distance: Math.min(Math.abs(top - pet.bottom), Math.abs(top + height - pet.top)) });
+    }
+    start = Math.max(start, block.bottom + 8);
+  }
+  const gap = gaps.sort((a, b) => Math.min(height, b.space) - Math.min(height, a.space) || a.distance - b.distance)[0];
+  // Landscape phones may have room for only a single line of actions.
+  if (!gap || gap.space < height) prompt.dataset.compact = "";
+  if (gap && gap.space >= prompt.offsetHeight) {
+    prompt.style.top = gap.top + "px";
+    return;
+  }
+
+  // When controls fill a short viewport, use the free space in the sticky header.
+  const nav = document.querySelector(".explorer-nav, .detail-nav");
+  const brand = nav?.querySelector("a")?.getBoundingClientRect();
+  const links = nav?.querySelector(".explorer-links, .detail-links")?.getBoundingClientRect();
+  if (brand && links && links.left - brand.right >= 230) {
+    const width = Math.min(box.width, links.left - brand.right - 10);
+    prompt.dataset.nav = "";
+    prompt.style.width = width + "px";
+    prompt.style.left = (links.left + brand.right - width) / 2 + "px";
+    prompt.style.top = (links.top + links.bottom - prompt.offsetHeight) / 2 + "px";
+  } else if (gap) {
+    prompt.style.top = gap.top + "px";
+  }
+}
+
 export function SiPet() {
+  const prompt = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const position = useRef<Position>({ side: "right", bottom: 16 });
@@ -91,6 +137,23 @@ export function SiPet() {
       window.removeEventListener("scroll", update);
     };
   }, [image]);
+
+  useLayoutEffect(() => {
+    if (!open || !prompt.current || !button.current) return;
+    placePrompt(prompt.current, button.current);
+    const hide = () => setOpen(false);
+    function outside(e: Event) {
+      if (!root.current?.contains(e.target as Node)) hide();
+    }
+    document.addEventListener("pointerdown", outside);
+    window.addEventListener("scroll", hide);
+    window.addEventListener("resize", hide);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      window.removeEventListener("scroll", hide);
+      window.removeEventListener("resize", hide);
+    };
+  }, [open]);
 
   function start(event: PointerEvent<HTMLButtonElement>) {
     if (event.button !== 0 || drag.current) return;
@@ -169,17 +232,19 @@ export function SiPet() {
           <img ref={checkImage} src="/pet/si-idle.webp" width={354} height={640} alt="" draggable={false}
             fetchPriority="low" onLoad={() => setImage("ready")} onError={() => setImage("failed")} />
         </picture>
+        <UnreadBadge />
       </button>
       {open && (
-        <div className={styles.prompt} role="dialog" aria-label="祀的提示">
+        <div ref={prompt} className={styles.prompt} role="dialog" aria-label="祀的提示">
           <div className="flex items-center justify-between">
             <strong className="text-[#54f2ce]">祀</strong>
             <button type="button" aria-label="收起提示" onClick={close}><X size={17} /></button>
           </div>
           <p aria-live="polite">{lines[line]}</p>
-          <a href={feedbackUrl} target="_blank" rel="noreferrer">
-            去 GitHub 反馈 <ExternalLink size={14} />
-          </a>
+          <span>博士，请讲。</span>
+          <button type="button" className={styles.chat} onClick={() => { close(); openFeedback(); }}>
+            <MessageCircle size={15} /> 在线反馈
+          </button>
         </div>
       )}
     </div>
