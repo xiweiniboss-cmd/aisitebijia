@@ -44,6 +44,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     summary: "ChatGPT Plus 月卡、成品号、直充、代充、卡密、CDK 或自助开通。",
     aliases: [
       "gpt plus",
+      "增强版",
       "chatgpt plus",
       "plus 月卡",
       "plus 一个月",
@@ -65,7 +66,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     productType: "订阅/会员",
     spec: "Team / Business",
     summary: "Team、Business、团队号、母号、邀请或自动拉。",
-    aliases: ["team", "business", "t5", "t5倍", "母号", "自动拉", "直拉", "邀请", "团队号"],
+    aliases: ["team", "团队", "商业版", "business", "t5", "t5倍", "母号", "自动拉", "直拉", "邀请", "团队号"],
   },
   {
     id: "chatgpt-pro-5x",
@@ -75,7 +76,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     productType: "订阅/会员",
     spec: "Pro / 5x",
     summary: "ChatGPT Pro 5x 充值、代开或卡密。",
-    aliases: ["pro 5x", "pro x5", "5倍", "100刀", "100 美元", "100美元"],
+    aliases: ["pro 5x", "专业版", "pro x5", "5倍", "100刀", "100 美元", "100美元"],
   },
   {
     id: "chatgpt-pro-20x",
@@ -85,7 +86,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     productType: "订阅/会员",
     spec: "Pro / 20x",
     summary: "ChatGPT Pro 20x 充值、代开或卡密。",
-    aliases: ["pro 20x", "pro x20", "20倍", "200刀", "200 美元", "200美元"],
+    aliases: ["pro 20x", "专业版", "pro x20", "20倍", "200刀", "200 美元", "200美元"],
   },
   {
     id: "chatgpt-pro-500",
@@ -95,7 +96,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     productType: "订阅/会员",
     spec: "Pro / 500 刀 · Pro Max",
     summary: "ChatGPT Pro 500 刀档代充、卡密或成品号。",
-    aliases: ["pro 500", "500刀", "pro max"],
+    aliases: ["pro 500", "专业版", "500刀", "pro max"],
   },
   {
     id: "chatgpt-pro-unspecified",
@@ -105,7 +106,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     productType: "订阅/会员",
     spec: "Pro",
     summary: "标题里看不出 100/200/500 刀档位的 ChatGPT Pro 商品，下单前请到商家页确认档位。",
-    aliases: ["chatgpt pro", "gpt pro", "25x", "50x"],
+    aliases: ["chatgpt pro", "专业版", "gpt pro", "25x", "50x"],
   },
   {
     id: "chatgpt-go",
@@ -145,7 +146,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     productType: "订阅/会员",
     spec: "Pro",
     summary: "Claude Pro 订阅、直充或卡密。",
-    aliases: ["claude pro", "pro 尼区", "claude 月卡"],
+    aliases: ["claude pro", "克劳德", "专业版", "pro 尼区", "claude 月卡"],
   },
   {
     id: "claude-max-5x",
@@ -155,7 +156,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     productType: "订阅/会员",
     spec: "Max / 5x",
     summary: "Claude Max 5x 官方套餐、账号或代开。",
-    aliases: ["claude max x5", "max 5x"],
+    aliases: ["claude max x5", "克劳德", "旗舰版", "max 5x"],
   },
   {
     id: "claude-max-20x",
@@ -165,7 +166,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     productType: "订阅/会员",
     spec: "Max / 20x",
     summary: "Claude Max 20x 官方套餐、账号或代开。",
-    aliases: ["claude max x20", "max 20x"],
+    aliases: ["claude max x20", "克劳德", "旗舰版", "max 20x"],
   },
   {
     id: "claude-account",
@@ -175,7 +176,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     productType: "成品账号",
     spec: "普通账号",
     summary: "Claude 普号、free 号、礼品卡兑换专用号。",
-    aliases: ["claude free", "claude 普通账号", "claude 普号"],
+    aliases: ["claude free", "克劳德", "claude 普通账号", "claude 普号"],
   },
   {
     id: "gemini-pro-year",
@@ -185,7 +186,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     productType: "订阅/会员",
     spec: "Pro",
     summary: "Gemini Pro 年卡、成品号、CDK、优惠链接或自助充值。",
-    aliases: ["gemini pro", "gemini 一年", "gemini 12个月", "gemini cdk"],
+    aliases: ["gemini pro", "双子座", "专业版", "gemini 一年", "gemini 12个月", "gemini cdk"],
   },
   {
     id: "gemini-ultra",
@@ -195,7 +196,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     productType: "订阅/会员",
     spec: "Ultra",
     summary: "Gemini Ultra、Google AI Ultra、企业 Ultra、反重力或 Flow 积分。",
-    aliases: ["ai ultra", "gemini ultra", "250美元", "反重力", "flow"],
+    aliases: ["ai ultra", "双子座", "gemini ultra", "250美元", "反重力", "flow"],
   },
   {
     id: "super-grok",
@@ -205,7 +206,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     productType: "订阅/会员",
     spec: "Super",
     summary: "Super Grok 成品号、卡密、直充、激活码、月卡或年卡。",
-    aliases: ["super grok", "supergrok", "grok super", "grok 激活码"],
+    aliases: ["super grok", "格罗克", "supergrok", "grok super", "grok 激活码"],
   },
   {
     id: "grok-account",
@@ -215,7 +216,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     productType: "成品账号",
     spec: "普通账号 / 体验",
     summary: "Grok 普号、体验卡、短期成品号。",
-    aliases: ["grok 普号", "grok 体验", "直登成品"],
+    aliases: ["grok 普号", "格罗克", "grok 体验", "直登成品"],
   },
   {
     id: "gemini-plus",
@@ -225,7 +226,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     productType: "订阅/会员",
     spec: "Plus",
     summary: "Google AI Plus / Gemini Plus 月卡、6 个月激活链接、充值或 CDK（比 Gemini Pro 低一档）。",
-    aliases: ["gemini plus", "google ai plus", "gemini 6个月"],
+    aliases: ["gemini plus", "双子座", "增强版", "google ai plus", "gemini 6个月"],
   },
   {
     id: "grok-plus",
@@ -235,7 +236,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     productType: "订阅/会员",
     spec: "Plus",
     summary: "Grok Plus 月卡、成品号、直充或卡密（比 Super Grok 低一档）。",
-    aliases: ["grok plus", "gro plus", "gr0k plus"],
+    aliases: ["grok plus", "格罗克", "增强版", "gro plus", "gr0k plus"],
   },
   {
     id: "grok-ultra",
@@ -245,7 +246,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     productType: "订阅/会员",
     spec: "Ultra / Heavy",
     summary: "Grok Ultra（200 刀档）、SuperGrok Heavy 成品号、月卡或直充（高于 Super Grok 的顶档）。",
-    aliases: ["grok ultra", "grok heavy", "supergrok heavy", "50x"],
+    aliases: ["grok ultra", "格罗克", "grok heavy", "supergrok heavy", "50x"],
   },
   {
     id: "email-account",

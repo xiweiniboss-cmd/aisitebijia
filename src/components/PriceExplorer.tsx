@@ -8,7 +8,7 @@ import { InteractiveProductShowcase } from "./InteractiveProductShowcase";
 import "./explorer.css";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { sourceLabel, sourceSecondaryLabel } from "@/components/offerLabels";
 import { AppLogo } from "@/components/AppLogo";
 import { BrandIcon } from "@/components/BrandIcon";
@@ -20,6 +20,7 @@ import {
   productTypeOptions,
 } from "@/lib/catalog";
 import type { CanonicalProduct, ExplorerData, ExplorerProductSummary, RawOffer } from "@/lib/types";
+import { searchProducts, searchTerms } from "@/lib/searchProducts";
 import { formatCurrency, formatRelativeTime } from "@/lib/utils";
 
 type SortMode = "available_price" | "price" | "updated" | "channels";
@@ -109,25 +110,12 @@ export function PriceExplorer({
     });
   }, []);
 
-  const products = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
+  const deferredQuery = useDeferredValue(query);
+  const { products, suggestions } = useMemo(() => {
     const min = minPrice ? Number(minPrice) : null;
     const max = maxPrice ? Number(maxPrice) : null;
 
     const filtered = data.products.filter((product) => {
-      const haystack = [
-        product.displayName,
-        product.platform,
-        product.productType,
-        product.spec,
-        product.summary,
-        ...product.aliases,
-        product.offerSearchText,
-      ]
-        .join(" ")
-        .toLowerCase();
-
-      if (normalizedQuery && !haystack.includes(normalizedQuery)) return false;
       if (platform !== "全部" && product.platform !== platform) return false;
       if (productType !== "全部" && product.productType !== productType) return false;
       if (stock === "available" && product.inStockCount === 0) return false;
@@ -142,7 +130,7 @@ export function PriceExplorer({
       return true;
     });
 
-    return filtered.sort((a, b) => {
+    function compare(a: ExplorerProductSummary, b: ExplorerProductSummary) {
       if (sort === "channels") return b.offerCount - a.offerCount;
       if (sort === "updated") return (b.latestSeenAt || "").localeCompare(a.latestSeenAt || "");
       if (sort === "price") {
@@ -156,8 +144,18 @@ export function PriceExplorer({
       if (trustDelta !== 0) return trustDelta;
 
       return (a.lowestPrice ?? Number.MAX_SAFE_INTEGER) - (b.lowestPrice ?? Number.MAX_SAFE_INTEGER);
-    });
-  }, [data.products, maxPrice, minPrice, platform, productType, query, sort, stock]);
+    }
+
+    if (!deferredQuery.trim()) return { products: filtered.sort(compare), suggestions: [] };
+    const matches = searchProducts(filtered, deferredQuery);
+    if (sort !== "available_price") {
+      matches.sort((a, b) => Number(a.offerOnly) - Number(b.offerOnly) || compare(a.product, b.product));
+    }
+    return {
+      products: matches.map(({ product }) => product),
+      suggestions: matches.filter((match) => !match.offerOnly).slice(0, 8).map(({ product }) => product),
+    };
+  }, [data.products, deferredQuery, maxPrice, minPrice, platform, productType, sort, stock]);
 
   const totalAvailable = data.products.reduce((sum, product) => sum + product.inStockCount, 0);
   const totalOutOfStock = data.products.reduce((sum, product) => sum + product.outOfStockCount, 0);
@@ -262,15 +260,8 @@ export function PriceExplorer({
             </div>
             <h1>AI 订阅，一站比价</h1>
             <p>汇集多平台渠道报价，快速找到有货最低价。</p>
-            <form className="explorer-search" role="search" onSubmit={(event) => {
-              event.preventDefault();
-              document.getElementById("catalog")?.scrollIntoView();
-            }}>
-              <Search size={21} />
-              <input aria-label="搜索商品、平台或渠道" type="search" placeholder="搜索商品、平台或渠道"
-                value={query} onChange={(event) => setQuery(event.target.value)} />
-              <button type="submit">搜索</button>
-            </form>
+            <ProductSearch query={query} setQuery={setQuery} hrefFor={hrefFor}
+              suggestions={suggestions} resultsQuery={deferredQuery} />
           </div>
         </InteractiveProductShowcase>
 
@@ -307,7 +298,7 @@ export function PriceExplorer({
               <label>
                 <ArrowUpDown size={15} />
                 <select aria-label="排序方式" value={sort} onChange={(e) => setSort(e.target.value as SortMode)}>
-                  <option value="available_price">有货优先</option>
+                  <option value="available_price">{query.trim() && !showingOffers ? "相关度优先" : "有货优先"}</option>
                   <option value="price">价格升序</option>
                   <option value="updated">最近更新</option>
                   <option value="channels">{showingOffers ? "渠道名称" : "渠道数量"}</option>
@@ -382,6 +373,113 @@ function RelativeTime({ value }: { value: string | null | undefined }) {
 
 function PlatformMark({ platform }: { platform: string }) {
   return <span className="platform-mark" data-brand={platform}><BrandIcon platform={platform} /></span>;
+}
+
+function highlightPattern(query: string) {
+  const terms = searchTerms(query).sort((a, b) => b.length - a.length);
+  const pattern = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  return new RegExp(`(${pattern})`, "gi");
+}
+
+function ProductSearch({ query, setQuery, suggestions, resultsQuery, hrefFor }: {
+  query: string;
+  resultsQuery: string;
+  setQuery: (value: string) => void;
+  suggestions: ExplorerProductSummary[];
+  hrefFor: (slug: string) => string;
+}) {
+  const router = useRouter();
+  const form = useRef<HTMLFormElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const expanded = open && !!query.trim();
+  const pending = resultsQuery !== query;
+  const selected = expanded && !pending ? suggestions[active] : undefined;
+  const pattern = useMemo(() => highlightPattern(resultsQuery), [resultsQuery]);
+
+  function close() {
+    setOpen(false);
+    setActive(-1);
+  }
+
+  useEffect(() => {
+    if (!expanded) return;
+    function onPointerDown(event: PointerEvent) {
+      if (!form.current?.contains(event.target as Node)) close();
+    }
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [expanded]);
+
+  useEffect(() => {
+    if (selected) list.current?.children[active]?.scrollIntoView({ block: "nearest" });
+    else list.current?.scrollTo(0, 0);
+  }, [active, selected, resultsQuery]);
+
+  function choose(product: ExplorerProductSummary) {
+    close();
+    router.push(hrefFor(product.slug));
+  }
+
+  return (
+    <form className="explorer-search" role="search" ref={form} onSubmit={(event) => {
+      event.preventDefault();
+      if (selected) return choose(selected);
+      close();
+      document.getElementById("catalog")?.scrollIntoView();
+    }}>
+      <Search size={21} />
+      <input aria-label="搜索商品、平台或渠道" type="search" placeholder="搜索商品、平台或渠道"
+        role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={expanded}
+        aria-controls={expanded ? "search-suggestions" : undefined}
+        aria-activedescendant={selected ? `suggestion-${selected.slug}` : undefined}
+        value={query} onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={close}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setActive(-1);
+          setOpen(true);
+        }}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Escape") {
+            event.preventDefault();
+            close();
+          }
+          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+          if (pending || !suggestions.length) return;
+          event.preventDefault();
+          setOpen(true);
+          const count = suggestions.length;
+          setActive(event.key === "ArrowDown" ? (active + 1) % count : active <= 0 ? count - 1 : active - 1);
+        }} />
+      <button type="submit">搜索</button>
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {expanded && !pending && `“${query.trim()}”有 ${suggestions.length} 条商品建议`}
+      </span>
+      {expanded && (
+        <div className="explorer-suggestions" id="search-suggestions" role="listbox" aria-label="商品建议"
+          ref={list} aria-busy={pending} onMouseDown={(event) => event.preventDefault()}>
+          {suggestions.map((product, index) => (
+            <div key={product.id} id={`suggestion-${product.slug}`} role="option" aria-selected={index === active}
+              className="explorer-suggestion" data-sold={!product.inStockCount} onClick={() => !pending && choose(product)}>
+              <PlatformMark platform={product.platform} />
+              <div>
+                <strong>{product.displayName.split(pattern).map((part, i) =>
+                  i % 2 ? <mark key={i}>{part}</mark> : part,
+                )}</strong>
+                <small>{productTypeLabels[product.productType] || product.productType}</small>
+              </div>
+              <b>{product.inStockCount ? formatCurrency(product.lowestPrice, product.lowestOffer?.currency) : "缺货"}</b>
+            </div>
+          ))}
+          {!pending && !suggestions.length && <div className="explorer-no-match" role="option" aria-disabled="true" aria-selected="false">
+            没找到“{query.trim()}”相关商品
+          </div>}
+        </div>
+      )}
+    </form>
+  );
 }
 
 function EmptyState({ text }: { text: string }) {
