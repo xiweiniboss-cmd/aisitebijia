@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 type Diag = { name?: string; message?: string; digest?: string; stack?: string[]; ua?: string; url?: string; at?: string; recent?: string[] };
 
@@ -32,7 +32,41 @@ if (typeof window !== "undefined" && !(window as Window & { __bijiaDiagHooked?: 
   });
 }
 
+// Probe every script the page references, right after the error, so a screenshot
+// shows which module URL fails on this device and why (network vs. module map).
+async function probeModules(): Promise<string[]> {
+  const urls = new Set<string>();
+  document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]').forEach(l => l.href && urls.add(l.href));
+  document.querySelectorAll<HTMLScriptElement>("script[src]").forEach(sc => sc.src && urls.add(sc.src));
+  performance.getEntriesByType("resource").forEach(e => { if (e.name.includes("/_next/static/") && e.name.endsWith(".js")) urls.add(e.name); });
+  const list = Array.from(urls).filter(u => u.includes("/_next/static/"));
+  const bad: string[] = [];
+  let ok = 0;
+  const short = (u: string) => u.replace(location.origin + "/_next/static/", "");
+  for (const u of list) {
+    const parts: string[] = [];
+    try {
+      const res = await fetch(u, { credentials: "same-origin" });
+      const type = res.headers.get("content-type") || "";
+      const text = await res.text();
+      if (!res.ok || !/javascript/i.test(type) || text.length < 20) parts.push("fetch " + res.status + " " + type.slice(0, 24) + " len=" + text.length + " " + JSON.stringify(text.slice(0, 40)));
+    } catch (e) { parts.push("fetch threw " + (e as Error).name + ": " + (e as Error).message); }
+    try { await import(/* webpackIgnore: true */ /* @vite-ignore */ u); } catch (e) { parts.push("import threw " + (e as Error).name + ": " + (e as Error).message); }
+    if (parts.length) bad.push(short(u) + " -> " + parts.join(" | ")); else ok++;
+  }
+  const entries = performance.getEntriesByType("resource").filter(e => e.name.includes("/_next/static/")) as PerformanceResourceTiming[];
+  const odd = entries.filter(e => (e.responseStatus && e.responseStatus >= 400) || (e.duration > 4000)).map(e => short(e.name) + " status=" + (e.responseStatus ?? "?") + " dur=" + Math.round(e.duration));
+  return ["probe: " + ok + "/" + list.length + " chunks ok", ...bad.map(b => "BAD " + b), ...odd.map(o => "ODD " + o)];
+}
+
 export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
+  const [probe, setProbe] = useState<string[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    probeModules().then(lines => { if (live) setProbe(lines); }, e => { if (live) setProbe(["probe failed: " + String(e)]); });
+    return () => { live = false; };
+  }, []);
+
   const diag = useMemo<Diag>(() => {
     let stack: string[] = [];
     try { stack = String(error?.stack || "").split("\n").map(s => s.trim()).filter(Boolean).slice(0, 6); } catch { /* ignore */ }
@@ -76,6 +110,7 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
   "at: " + diag.at,
   "ua: " + diag.ua,
   ...(diag.recent && diag.recent.length ? ["recent:", ...diag.recent.map(s => "  " + s)] : []),
+  ...(probe ? probe : ["probe: running…"]),
 ].join("\n")}
           </pre>
         )}
