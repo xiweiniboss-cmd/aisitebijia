@@ -1,5 +1,5 @@
 import { PriceExplorer } from "@/components/PriceExplorer";
-import { SubmissionFloater } from "@/components/SubmissionFloater";
+import { OptionalSubmissionFloater } from "@/components/OptionalSubmissionFloater";
 import { getExplorerData } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,7 @@ export default async function Home() {
   return (
     <>
       <PriceExplorer data={data} />
-      <SubmissionFloater />
+      <OptionalSubmissionFloater />
     </>
   );
 }
