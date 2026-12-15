@@ -1,11 +1,12 @@
 "use client";
 
-import { Check, ChevronDown, Moon, Settings, Sun } from "lucide-react";
+import { Check, ChevronDown, Mountain, Moon, Settings, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 const skins = [
   { id: "light", label: "纯白", icon: Sun },
   { id: "dark", label: "深色", icon: Moon },
+  { id: "si", label: "祀", icon: Mountain },
 ] as const;
 
 export function AppearanceSettings() {
@@ -34,7 +35,7 @@ export function AppearanceSettings() {
     };
   }, [open]);
 
-  function choose(skin: "light" | "dark") {
+  function choose(skin: (typeof skins)[number]["id"]) {
     document.documentElement.setAttribute("data-skin", skin);
     try {
       localStorage.setItem("kele-skin", skin);

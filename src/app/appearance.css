@@ -145,3 +145,129 @@ html:not([data-skin=dark]) :is(.explorer, .product-detail) {
     & :is(.offer-table,.catalog-offers) tbody tr { box-shadow: var(--shadow) }
   }
 }
+
+.skin-sample[data-sample=si] {
+  color: #175b52;
+  background: linear-gradient(145deg, #fff7df, #a5d9bd);
+  border-color: #c4af76;
+}
+
+/* 祀 shares the light skin's readable tables and form states. */
+html:root[data-skin=si] :is(.explorer, .product-detail) {
+  --base: #eff4eb;
+  --panel: #fffdf6;
+  --surface: var(--panel);
+  --line: #c8d5c4;
+  --text: #183b35;
+  --muted: #48635a;
+  --mint: #086757;
+  --subtle: #eff5ea;
+  --selected: #d6ecdd;
+  --shadow: 0 5px 18px #214b3810;
+  --gold: #c1a363;
+  --landscape: url(/si-landscape.webp);
+  background: linear-gradient(#fcf8ed, var(--base) 850px);
+
+  & :is(.explorer-nav, .detail-nav) {
+    background: #fffcf2ed;
+    border-color: #ccb47d99;
+  }
+  & :is(.appearance-trigger, .skin-picker, .explorer-search, .listing,
+    .product-stats > div, .offer-table, .catalog-table, .exhibit-switch button) {
+    background: var(--panel);
+  }
+  & .skin-picker { border-color: var(--gold) }
+  & :is(.hero-copy, .product-copy) h1 {
+    font-family: "Songti SC", "STSong", "Noto Serif CJK SC", SimSun, serif;
+    letter-spacing: .01em;
+    text-shadow: 0 1px 5px #fffdf2;
+  }
+  & .hero-copy h1::after {
+    content: "祀";
+    display: inline-block;
+    vertical-align: middle;
+    margin-left: .45em;
+    padding: .12em;
+    font-size: .39em;
+    line-height: 1;
+    color: #fff9df;
+    background: #ae4230;
+    border: 1px solid #ae4230;
+    border-radius: .18em;
+    box-shadow: inset 0 0 0 1px #fff4da;
+    transform: rotate(5deg);
+  }
+  & .explorer-hero::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: 0 calc(50% - 50vw) -55px;
+    background: radial-gradient(ellipse 51% 74% at 21% 47%, #fffbf0ed 4%, #fffbf0ab 45%, transparent 73%),
+      var(--landscape) center / 100% 100% no-repeat;
+    mask-image: linear-gradient(black 56%, transparent 91%);
+  }
+  & .product-stage {
+    border-color: #d9c999;
+    background: linear-gradient(90deg, #fffcf2ed 40%, transparent 75%),
+      linear-gradient(transparent 70%, #fffaf0 100%),
+      var(--landscape) center / cover;
+  }
+  & .product-stage .pass-view { background: none }
+  & .exhibit-scene:not([data-intro=playing])::before { background: none }
+  & .explorer-search { border-color: #96ad91; box-shadow: 0 4px 16px #254d3917 }
+  & .explorer-search:focus-within { border-color: var(--mint); box-shadow: 0 0 0 3px var(--selected) }
+  & .explorer-search button { background: #126655; box-shadow: inset 0 0 0 2px #126655, inset 0 0 0 3px #e4cd8a }
+  & .explorer-search button:hover { background: #084638 }
+  & .explorer-updated > span { box-shadow: 0 0 0 4px #498c7220 }
+  & .exhibit-info a { border-color: #adc3b3 }
+  & .exhibit-info b { white-space: nowrap }
+  & :is(.pass-tools, .exhibit-switch) { color: var(--text); text-shadow: 0 0 4px var(--panel) }
+  & .pass-view {
+    --edge: #ffe6a3;
+    --metal: #89c4ab;
+  }
+  & .pass-view .pass-front {
+    background:
+      url(/pet/si-ink.webp) right 1% center / 35% auto no-repeat,
+      linear-gradient(120deg, #053e36ef 8%, #075850b5 65%, #80c4a582),
+      var(--landscape) right center / cover;
+    box-shadow: inset 0 0 0 1.5cqw #08433c, inset 0 0 0 1.8cqw #ffe6a3, 0 10px 25px #103e3866;
+  }
+  & .pass-view .pass-mark { margin-right: 22% }
+  & .pass-chip { background: linear-gradient(135deg, #f9e1af, #bb944e, #fff4cb, #e1b36a) }
+  & .exhibit-wing { filter: saturate(.45); opacity: .92 }
+  & .explorer-stats {
+    position: relative;
+    border-color: #cfbb83;
+    background: linear-gradient(110deg, #fffbef, #f4f9ee, #fffbef);
+    box-shadow: inset 0 0 0 4px #fffdf6, inset 0 0 0 5px #dcc99691, var(--shadow);
+  }
+  & .explorer-stats div:first-child { --tone: var(--mint) }
+  & :is(.explorer-stats div:nth-child(2), .product-stats > div:last-child) { --tone: #946822 }
+  & :is(.catalog-platforms button, .catalog-controls > *, .quote-actions > *) {
+    color: var(--text);
+    background: var(--panel);
+  }
+  & .catalog-platforms button[aria-pressed=true] {
+    color: #fff9df;
+    background: var(--mint);
+    border-color: var(--gold);
+  }
+  & .catalog-platforms button[aria-pressed=true] .platform-mark :is(img,svg) { filter: brightness(0) invert(1) }
+  & :is(.listing-price a, .offer-action a) { background: var(--subtle); border-color: #afc8b7 }
+  & :is(.listing-price a, .offer-action a):hover { background: var(--mint) }
+  & .listing:is(:hover,:focus-within) { border-color: var(--gold) }
+
+  @media (max-width: 740px) {
+    & .exhibit-info { max-width: none }
+    & .explorer-hero::before {
+      background: linear-gradient(#fffaf0 2%, #fffaf0cb 21%, transparent 50%),
+        var(--landscape) 72% bottom / auto 85% no-repeat;
+      mask-image: linear-gradient(black 55%, transparent 81%);
+    }
+    & .product-stage {
+      background: linear-gradient(#fffaf0 12%, #fffaf0e8 43%, transparent 74%, #fffaf0 100%),
+        var(--landscape) 72% bottom / auto 68% no-repeat, var(--panel);
+    }
+  }
+}
