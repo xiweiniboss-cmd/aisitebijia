@@ -37,6 +37,11 @@ rows.push(
   { ...rows[0], id: "2002", price: 3, url: "https://aisou.pro/item/45", verified_at: earlier },
   { ...rows[0], id: "2003", price: 2, url: "https://example.org/withdrawn", captured_at: earlier },
 );
+Object.assign(rows[2000], {
+  id: "import-priceai-abc", source_id: "priceai-cc-snapshot", captured_at: later,
+  source_name: "PriceAI priceai.cc（汇总快照）", source_store_name: "测试商家", tags: ["PriceAI 分档", "Plus"],
+});
+rows.sort((a, b) => a.id.localeCompare(b.id));
 const cursors = [];
 const requests = [];
 globalThis.fetch = async (url) => {
@@ -51,14 +56,14 @@ globalThis.fetch = async (url) => {
     assert.ok(filters.some(f => f.includes("source_id.eq.priceai-cc-snapshot")));
     const cursor = params.get("id");
     cursors.push(cursor);
-    assert.ok(cursors.length <= 6, "unexpected repeat scan");
+    assert.ok(cursors.length <= 9, "unexpected repeat scan");
     return Response.json(rows.filter(row => !cursor || row.id > cursor.slice(3)).slice(0, Number(params.get("limit"))));
   }
   if (pathname.endsWith("/raw_offers")) assert.equal(params.get("source_id"), "in.(aiprice-club-snapshot)");
   return Response.json([]);
 };
 
-const { getExplorerData, getPublicProductSummary, listPublicProductOffers } = await import("../src/lib/data.ts");
+const { getExplorerData, getPublicProductSummary, listPublicProductOffers, listPublicOffers } = await import("../src/lib/data.ts");
 const { readPublicData } = await import("../src/lib/last-good.ts");
 const { resolveOfferProduct } = await import("../src/lib/catalog.ts");
 const tierOf = (canonicalProductId, sourceTitle) => resolveOfferProduct({
@@ -94,7 +99,11 @@ mock.timers.tick(1_000);
 const stock = await listPublicProductOffers(product.id);
 assert.equal(stock.generatedAt, home.generatedAt);
 assert.equal(stock.total, 2000);
-assert.equal(stock.offers[0].id, "2000");
+assert.equal(stock.offers[0].id, "quote-abc");
+assert.equal(stock.offers[0].sourceName, "测试商家");
+assert.deepEqual(stock.offers[0].tags, ["Plus"]);
+assert.equal(product.lowestOffer.id, stock.offers[0].id);
+assert.doesNotMatch(JSON.stringify([home, stock]), /priceai|外部报价快照/i);
 const oos = await listPublicProductOffers(product.id, "out_of_stock");
 assert.deepEqual(oos.offers.map(row => row.id), ["0999"]);
 assert.equal(cursors.length, 3, "detail should reuse the reviewed rows");
@@ -103,7 +112,7 @@ assert.deepEqual(await listPublicProductOffers(product.id), stock);
 assert.equal(requests.length, hits);
 
 mock.timers.tick(61_000);
-rows[2000].price = 4;
+rows.at(-1).price = 4;
 const [a, b] = await Promise.all([getExplorerData(), getExplorerData()]);
 assert.equal(a.generatedAt, home.generatedAt);
 assert.equal(b.generatedAt, home.generatedAt);
@@ -111,6 +120,11 @@ assert.equal(globalThis.background.length, 1);
 await Promise.all(globalThis.background);
 assert.equal(cursors.length, 6);
 assert.equal((await getPublicProductSummary(product.id)).product.lowestPrice, 4);
+
+const results = await listPublicOffers({ query: "测试商家" });
+assert.equal(results.total, 1);
+assert.equal(results.rows[0].offer.id, "quote-abc");
+assert.doesNotMatch(JSON.stringify(results), /priceai|外部报价快照/i);
 
 mock.timers.tick(301_000);
 const fail = async () => { throw new Error("simulated outage"); };
