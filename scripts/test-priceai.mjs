@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { invalidReason } from "./lib/offer-rules.mjs";
-import { buildPriceAiRows } from "./lib/price-sync.mjs";
+import { buildPriceAiRows, hash24, syncPriceAi } from "./lib/price-sync.mjs";
 
 const now = "2026-12-15T15:00:00.000Z";
 const offer = { id: "1", url: "https://shop.example/p/1", source_id: "shop", price: 90, status: "in_stock", title: "Plus 月卡" };
@@ -25,6 +25,27 @@ assert.equal(clean(feed([{ ...offer, title: "暂停下单" }]), feed([offer])).l
 assert.equal(clean(feed([offer]), feed([independent], "chatgpt-plus", "2026-12-15T08:30:00Z")).length, 1);
 assert.equal(clean(feed([{ ...offer, title: "Claude Max premium team 额度6.25" }], "x-twitter-premium"))[0].canonical_product_id, "claude-team-premium");
 assert.equal(clean(feed([{ ...offer, title: "pro 10x 智利区 CDK" }], "chatgpt-pro-20x-account"))[0].canonical_product_id, "chatgpt-pro-10x");
+// Reconciliation must not hide a fresh listing because of an expired mirror.
+const writes = [];
+const latest = { snapshot_id: "20261215144127-64521a254a4e", snapshot_url: "https://fixture.invalid/latest" };
+await syncPriceAi({
+  supabaseUrl: "https://db.invalid", serviceKey: "fixture",
+  fetchImpl: async (url, options) => {
+    if (url.endsWith("latest.json")) return Response.json(latest);
+    if (url === latest.snapshot_url) return Response.json({ ...latest, ...feed([offer]) });
+    if (options.method === "GET") return Response.json([]);
+    writes.push({ url: new URL(url), body: JSON.parse(options.body) });
+    return Response.json({});
+  },
+});
+const retired = writes.findIndex(w => w.body.hidden_reason === "expired");
+assert.ok(retired >= 0 && retired < writes.findIndex(w => w.url.pathname.endsWith("/reconcile_priceai_primary")));
+const filters = writes[retired].url.searchParams;
+assert.equal(filters.get("source_id"), "eq.aiprice-club-snapshot");
+assert.equal(filters.get("hidden"), "eq.false");
+assert.match(filters.get("expires_at"), /^lte\./);
+assert.equal(filters.get("id"), 'in.("import-aiprice-' + hash24(offer.url) + '")');
+
 if (process.argv[2]) {
   const archive = JSON.parse(readFileSync(process.argv[2], "utf8"));
   const { rows, skippedInvalid } = buildPriceAiRows([archive], archive.meta.generated_at);
