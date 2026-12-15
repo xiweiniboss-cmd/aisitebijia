@@ -152,7 +152,7 @@ html:not([data-skin=dark], [data-skin=si]) :is(.explorer, .product-detail) {
   border-color: #b6865e;
 }
 
-/* 祀的画 · Keep the moon gate between the search and the draggable card. */
+/* 祀的画 uses the shared showcase geometry at every breakpoint. */
 html[data-skin=si] :is(.explorer, .product-detail) {
   --base: #19161c;
   --panel: #28232a;
@@ -168,8 +168,19 @@ html[data-skin=si] :is(.explorer, .product-detail) {
   --gold-line: #e3b57773;
   --selected: #5a302c;
   --courtyard: url(/si-courtyard.webp);
-  background: linear-gradient(#36212a, var(--base) 850px);
+  --lake: url(/si-lake.webp);
+  background: var(--base);
+  isolation: isolate;
   color: var(--text);
+
+  &::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(#17101d94, #18121ddd), var(--lake) center / cover;
+  }
 
   & :is(.explorer-nav,.detail-nav) {
     background: #1d181df5;
@@ -201,16 +212,12 @@ html[data-skin=si] :is(.explorer, .product-detail) {
     box-shadow: inset 0 0 0 1px #ffce98;
     transform: rotate(5deg);
   }
-  & .explorer-hero {
-    grid-template-columns: 34% 32% 34%;
-    grid-template-areas: "intro . stage" "info . stage";
-  }
   & .explorer-hero::before {
     content: "";
     position: absolute;
     pointer-events: none;
     inset: 0 calc(50% - 50vw) -65px;
-    background: linear-gradient(90deg, #170f19c9, #190e1a80 26%, transparent 39%),
+    background: linear-gradient(90deg, #170f19d9, #190e1aaa 33%, transparent 56%),
       var(--courtyard) center top / cover no-repeat;
     mask-image: linear-gradient(black 67%, transparent 100%);
   }
@@ -220,7 +227,6 @@ html[data-skin=si] :is(.explorer, .product-detail) {
   }
   & .explorer-updated > span { box-shadow: 0 0 0 4px #ffd28422, 0 0 12px #ff9a50 }
   & .explorer-search {
-    width: 100%;
     border-color: var(--gold-line);
     background: #211a20ed;
     border-radius: 10px;
@@ -238,12 +244,9 @@ html[data-skin=si] :is(.explorer, .product-detail) {
   & .exhibit-info { gap: 12px; max-width: none; text-shadow: 0 1px 5px #120c13 }
   & .exhibit-info b { white-space: nowrap }
   & .exhibit-info a { border-color: var(--gold-line); padding-left: 12px }
-  & .exhibit-scene:not([data-intro=playing])::before { background: none }
-  & .exhibit-wing { display: none }
-  & .exhibit .pass-grip { width: min(72%, 288px) }
-  & .exhibit .pass-view { padding-bottom: 4% }
-  & .exhibit .pass-tools { left: 1% }
-  & .exhibit-switch { right: 5% }
+  & .exhibit-scene:not([data-intro=playing])::before { filter: sepia(1) saturate(3) }
+  & .exhibit-wing { filter: brightness(.83) saturate(.75) }
+  & :is(.pass-tools,.exhibit-switch) { text-shadow: 0 1px 5px #120c13 }
   & .exhibit-switch button { background: #281d24c9; border-color: var(--gold-line) }
   & .pass-view { --edge: #ffda9a; --metal: #e08a5b }
   & .pass-view .pass-front {
@@ -274,7 +277,7 @@ html[data-skin=si] :is(.explorer, .product-detail) {
   & :is(.explorer-stats div:nth-child(2),.product-stats > div:last-child) { --tone: #d7b5ef }
   & :is(.explorer-stats dt,.product-stats dt,.listing-summary,.offer-title,.product-labels span) { color: var(--muted) }
   & :is(.catalog-platforms button,.catalog-controls > *,.catalog-filters input,.catalog-filters select,
-    .quote-actions > *,.offer-table,.catalog-table,.product-stats > div,.pass-next,.offer-source span) {
+    .quote-actions > *,.product-stats > div,.pass-next,.offer-source span) {
     background: var(--panel);
     color: var(--text);
     border-color: var(--line);
@@ -285,35 +288,42 @@ html[data-skin=si] :is(.explorer, .product-detail) {
     border-color: var(--gold-line);
     color: var(--mint);
   }
-  & :is(.explorer-suggestions,.listing:is(:hover,:focus-within),.catalog-platforms button:hover) { border-color: var(--gold-line) }
+  & :is(.explorer-suggestions,.catalog-platforms button:hover) { border-color: var(--gold-line) }
   & :is(.catalog-table,.offer-table) th { background: #352a31; color: var(--muted) }
-  & .listing { background: linear-gradient(125deg, #30252b, #241f27) }
-  & :is(.listing-price a,.offer-action a) { background: #febb7012; border-color: var(--gold-line) }
+  & #catalog { position: relative }
+  & :is(.catalog-table,.offer-table) { background: #19131fe0; border-color: var(--line) }
+  & .listing {
+    --scene: 0% 28%;
+    background:
+      linear-gradient(100deg, #1a121deb, #1a121d66),
+      linear-gradient(transparent 0%, #21182080 42%, #1d1821f7 72%),
+      var(--lake) var(--scene) / auto 132% no-repeat, var(--panel);
+    border-color: #e9c49242;
+    text-shadow: 0 1px 4px #100b13;
+  }
+  & .listing:nth-child(3n+2) { --scene: 50% 36% }
+  & .listing:nth-child(3n) { --scene: 100% 32% }
+  & .listing:nth-child(4n) { --scene: 15% 96% }
+  & .listing:is(:hover,:focus-within) { border-color: var(--gold-line) }
+  & .listing-summary { color: #eee3dc }
+  & :is(.listing-price a,.offer-action a) { background: #261922d9; border-color: var(--gold-line) }
   & :is(.listing-price a,.offer-action a):hover { background: var(--mint); color: var(--base) }
 
   @media (min-width: 1600px) {
     & .explorer-hero::before {
-      background: linear-gradient(90deg, #291e25, transparent 18% 82%, #291e25),
+      background: linear-gradient(90deg, #201620, #1c111dc4 33%, transparent 55% 82%, #291e25),
         var(--courtyard) center top / 1600px auto no-repeat;
+      mask-image: linear-gradient(black 67%, transparent), linear-gradient(90deg, transparent, black 10% 90%, transparent);
+      mask-composite: intersect;
       max-width: 1600px;
       margin: auto;
     }
   }
-  @media (min-width: 1101px) and (max-width: 1310px) {
-    & .exhibit .pass-grip { width: 61% }
-    & .exhibit .pass-view { padding-right: 12% }
-  }
   @media (min-width: 741px) and (max-width: 1100px) {
-    & .explorer-hero {
-      grid-template-columns: 43% 20% 37%;
-      grid-template-areas: "intro . stage" "info . stage";
-    }
     & .explorer-hero::before {
-      background: linear-gradient(90deg, #160e19f2, #1c111dd9 32%, transparent 53%),
+      background: linear-gradient(90deg, #160e19f2, #1c111dd9 38%, transparent 58%),
         var(--courtyard) center top / cover no-repeat;
     }
-    & .exhibit .pass-tools { bottom: 44px }
-    & .exhibit .pass-grip { width: min(94%, 222px) }
     & .exhibit-info a { padding-left: 6px; white-space: nowrap }
     & .explorer-search { padding-left: 10px; gap: 6px }
     & .explorer-search button { padding-inline: 12px }
@@ -322,7 +332,6 @@ html[data-skin=si] :is(.explorer, .product-detail) {
       background: linear-gradient(90deg, #1e1420f5, #1d121cce 39%, transparent 58%),
         var(--courtyard) center / cover;
     }
-    & .exhibit-switch { right: 12% }
     & .exhibit-info { gap: 6px }
     & .product-copy { width: 43% }
   }
@@ -333,12 +342,8 @@ html[data-skin=si] :is(.explorer, .product-detail) {
       background: var(--courtyard) center / cover;
       mask-image: linear-gradient(black 53%, transparent);
     }
+    & .explorer-updated { text-shadow: 0 1px 3px #130b15, 0 0 7px #130b15 }
     & .hero-copy h1 { font-size: clamp(29px, 8.8vw, 40px) }
-    & .exhibit { height: 246px }
-    & .exhibit .pass-grip { width: min(70%, 196px) }
-    & .exhibit .pass-view { padding-bottom: 38px }
-    & .exhibit .pass-tools { left: 0 }
-    & .exhibit-switch { right: 0 }
     & .exhibit-info { gap: 7px; margin-top: 8px }
     & .exhibit-info a { padding-left: 6px }
     & .product-stage {
@@ -349,5 +354,74 @@ html[data-skin=si] :is(.explorer, .product-detail) {
     & .product-copy { width: 100%; padding: 14px 18px 0 }
     & .product-stage .pass-view { width: 100%; min-height: 226px }
     & .product-stage .pass-grip { width: min(65%, 220px) }
+  }
+}
+
+.si-breeze { display: none }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-skin=si] .si-breeze {
+    position: fixed;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+    overflow: hidden;
+    mask-image: linear-gradient(transparent, black 13% 85%, transparent);
+  }
+  html[data-skin=si] .product-stage .si-breeze { position: absolute }
+  html[data-skin=si] .product-copy { position: relative }
+  .si-breeze span {
+    position: absolute;
+    top: -4%;
+    height: 108%;
+    width: var(--size);
+    animation: si-fall var(--fall) var(--delay) linear infinite;
+  }
+  .si-breeze span::before {
+    content: "";
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    background: url(/si-maple.svg) center / contain no-repeat;
+    animation: si-flutter calc(var(--fall) / 3) var(--delay) ease-in-out infinite alternate;
+  }
+  .si-breeze span:nth-child(even)::before { animation-direction: alternate-reverse }
+  .si-breeze span:nth-child(3n) { opacity: .56 }
+  .si-breeze span::after {
+    content: "";
+    position: absolute;
+    left: 5vw;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: #ffe9aa;
+    box-shadow: 0 0 6px 2px #ff9d37, 28px 34px 2px #ffd597;
+    animation: si-glimmer 2.2s var(--delay) ease-in-out infinite alternate;
+  }
+  html[data-skin=si] :is(.explorer-hero,.product-stage)::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: 0;
+    background: radial-gradient(ellipse 10% 35% at 79% 21%, #ff9b3c82, transparent),
+      radial-gradient(ellipse 12% 24% at 26% 74%, #ffb5594f, transparent);
+    animation: si-glimmer 3.6s ease-in-out infinite alternate;
+  }
+  @media (max-width: 740px) {
+    .si-breeze span:nth-child(n+10) { display: none }
+    html[data-skin=si] :is(.explorer-hero,.product-stage)::after { height: 210px }
+  }
+  @keyframes si-fall {
+    from { transform: translate3d(0, 0, 0) }
+    to { transform: translate3d(9vw, 100%, 0) }
+  }
+  @keyframes si-flutter {
+    0% { transform: translateX(-3vw) rotate(-70deg) rotateY(38deg) }
+    48% { transform: translateX(1vw) rotate(26deg) rotateY(120deg) }
+    100% { transform: translateX(4vw) rotate(170deg) rotateY(215deg) }
+  }
+  @keyframes si-glimmer {
+    from { opacity: .18 }
+    65% { opacity: .9 }
+    to { opacity: .62 }
   }
 }
