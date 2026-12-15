@@ -294,7 +294,7 @@ function titleProductOverride(title: string, productId: string) {
   if (/专用/.test(t) && /邮箱|gmail|hotmail|outlook/.test(t)) return "email-account";
 
   // A completed verification or an account/top-up is not a verification service.
-  if (!/已过\s*kyc|成品号|直充/.test(t) && /kyc(?:\s*[一-龥]{0,4}认证|\s*(?:连接提取|✅\s*主动触发))|代认证|代过|门户验证/.test(t)) return "other-product";
+  if (productId !== "phone-verification" && !/已过\s*kyc|成品号|直充/.test(t) && /kyc(?:\s*[一-龥]{0,4}认证|\s*(?:连接提取|✅\s*主动触发))|代认证|代过|门户验证/.test(t)) return "other-product";
 
   const gemini = productId.startsWith("gemini-") || /gemini|google\s*ai/.test(t);
   const claude = productId.startsWith("claude-") || /claude|克劳德/.test(t);
@@ -315,6 +315,10 @@ function titleProductOverride(title: string, productId: string) {
   }
 
   if (gemini) {
+    // A card requirement on an explicit activation link is different from a bare binding service.
+    const plusLink = productId === "gemini-plus" && /plus/.test(t) && /激活链接|领取链接/.test(t);
+    const proBundle = productId === "gemini-pro-year" && /pro/.test(t) && /订阅卡密包绑卡|包含订阅绑卡/.test(t);
+    if ((plusLink || proBundle) && !/随机包|试用|不带\s*pro|资格普号/.test(offer)) return null;
     // Exclude negated card requirements, e.g. 无需绑卡 and 免绑卡.
     if (/随机包|试用|绑卡|不带\s*pro|资格普号/.test(offer.replace(/(?:无需|不需(?:要)?|不用|免)\s*绑卡/g, ""))) return "other-product";
     if (productId === "gemini-ultra-5x" && !/20\s*x/.test(t)) return null;
