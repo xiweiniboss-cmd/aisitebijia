@@ -1,4 +1,3 @@
-import { MessageCircle } from "lucide-react";
 import { Component, lazy, Suspense } from "react";
 
 // The panel and its Turnstile loader are fetched on the first click only.
@@ -39,9 +38,9 @@ export function presenceText(data: StatusBody) {
 
 type State = { open: boolean; failed: boolean; unread: number };
 
-// Only the header owns the drawer and the closed-state status poll. The pet
+// This component owns the drawer and the closed-state status poll. The pet
 // listens for "feedback-status" and asks for a refresh with "feedback-status-refresh".
-export class FeedbackLink extends Component<object, State> {
+export class FeedbackChat extends Component<object, State> {
   state: State = { open: false, failed: false, unread: 0 };
   timer: ReturnType<typeof setInterval> | undefined;
   pending: AbortController | null = null;
@@ -50,7 +49,7 @@ export class FeedbackLink extends Component<object, State> {
 
   close = () => {
     this.setState({ open: false });
-    // The panel marked replies read; let the pet and badge catch up.
+    // The panel marked replies read; let the pet catch up.
     setTimeout(() => void this.refresh(true), 300);
   };
 
@@ -109,20 +108,11 @@ export class FeedbackLink extends Component<object, State> {
   }
 
   render() {
-    const { open, failed, unread } = this.state;
+    if (!this.state.open || this.state.failed) return null;
     return (
-      <>
-        <button type="button" className="feedback-link" aria-haspopup="dialog" onClick={this.open}
-          aria-label={unread ? "反馈，" + unread + " 条新回复" : undefined}>
-          <MessageCircle size={16} />反馈
-          {unread > 0 && <b className="feedback-badge" aria-hidden="true">{Math.min(99, unread)}</b>}
-        </button>
-        {open && !failed && (
-          <Suspense fallback={null}>
-            <Chat session={readSession()} saveSession={saveSession} close={this.close} />
-          </Suspense>
-        )}
-      </>
+      <Suspense fallback={null}>
+        <Chat session={readSession()} saveSession={saveSession} close={this.close} />
+      </Suspense>
     );
   }
 }

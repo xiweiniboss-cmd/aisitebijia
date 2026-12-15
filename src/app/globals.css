@@ -48,35 +48,3 @@ a {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-
-:is(.explorer-nav,.detail-nav) .feedback-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-height: 42px;
-  padding: 0 9px;
-  color: #d3e0ee;
-  background: transparent;
-  font-size: 14px;
-  white-space: nowrap;
-}
-:is(.explorer-nav,.detail-nav) .feedback-link:hover { color: white; background: #ffffff12 }
-.feedback-link { position: relative }
-.feedback-badge {
-  position: absolute;
-  top: 2px;
-  right: 0;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  color: white;
-  background: #e11d48;
-  font: 700 11px/18px var(--font-sans);
-  text-align: center;
-}
-@media (max-width: 370px) {
-  :is(.explorer-nav,.detail-nav) .feedback-link { padding: 0 5px }
-  .feedback-link svg { display: none }
-}

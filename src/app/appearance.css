@@ -1,0 +1,147 @@
+/* The picker shares the current page's palette on both public routes. */
+.appearance {
+  --active: var(--mint, var(--accent));
+  position: relative;
+  flex: none;
+}
+.appearance-trigger, .skin-picker label {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+  gap: 8px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.appearance-trigger {
+  height: 40px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  background: var(--panel, var(--surface));
+}
+.appearance-trigger:hover, .appearance-trigger[aria-expanded=true] {
+  color: var(--active);
+  border-color: color-mix(in srgb, var(--active) 50%, var(--line));
+}
+.appearance-trigger[aria-expanded=true] svg:last-child { transform: rotate(180deg) }
+.skin-picker {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(232px, 90vw);
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel, var(--surface));
+  box-shadow: 0 12px 40px #071b3524, 0 2px 6px #071b350a;
+}
+.skin-picker legend {
+  float: left;
+  width: 100%;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 10px 10px;
+}
+.skin-picker label { clear: both; position: relative; padding: 9px 10px; gap: 10px }
+.skin-picker input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer }
+.skin-picker label:hover { background: color-mix(in srgb, currentColor 5%, transparent) }
+.skin-picker label:has(:focus-visible) { outline: 2px solid var(--active) }
+.skin-picker label:has(:checked) { color: var(--active); background: color-mix(in srgb, var(--active) 9%, transparent) }
+.skin-picker small { color: var(--muted); font-size: 12px; font-weight: 400 }
+.skin-check { margin-left: auto; visibility: hidden }
+.skin-picker input:checked ~ .skin-check { visibility: visible }
+.skin-sample {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #819ebc45;
+  border-radius: 9px;
+  background: white;
+  color: #bb7106;
+}
+.skin-sample[data-sample=dark] { background: #101c2a; color: #72ecd8 }
+@media (max-width: 740px) {
+  .appearance-trigger { padding: 0 10px; font-size: 13px; gap: 5px }
+  .detail-links .appearance-trigger svg:last-child { display: none }
+}
+@media (max-width: 370px) {
+  .detail-nav .detail-width { width: calc(100% - 20px) }
+  .detail-nav .detail-width > a span span { font-size: 16px }
+  .detail-nav .detail-width img { width: 30px; height: 30px }
+  .detail-links .appearance-trigger { padding: 0 7px }
+}
+
+/* White is the fallback when no preference is saved or storage is disabled. */
+html:not([data-skin=dark]) :is(.explorer, .product-detail) {
+  color-scheme: light;
+  --base: #fff;
+  --panel: #fff;
+  --surface: #fff;
+  --line: #dfe6ec;
+  --text: #16242f;
+  --ink: var(--text);
+  --muted: #576b7b;
+  --mint: #007661;
+  --accent: var(--mint);
+  --alert: #b53d50;
+  --danger: var(--alert);
+  --subtle: #f5f8fa;
+  --selected: #e5f7f2;
+  --shadow: 0 5px 18px #192e480a, 0 1px 3px #192e4805;
+  background: white;
+  color: var(--text);
+
+  & :is(.explorer-nav,.detail-nav) { background: #fff }
+  & :is(.hero-copy p,.listing-summary,.product-copy p,.pass-tools,.exhibit-switch i,
+    .explorer-stats dt,.product-stats dt,.explorer-search > svg) { color: var(--muted) }
+  & :is(.exhibit-info, .platform-mark, .product-labels) :is(img,svg) { filter: none }
+  & :is(.explorer-search,.explorer-stats,.listing,.product-stage,.product-stats > div,
+    .quote-message,.offer-table,.catalog-table) {
+    background: white;
+    border-color: var(--line);
+    box-shadow: var(--shadow);
+  }
+  & .explorer-search { border-color: #b5cbc9; box-shadow: 0 6px 18px #123f4110 }
+  & .explorer-search:focus-within { border-color: var(--mint); box-shadow: 0 0 0 3px var(--selected) }
+  & .explorer-search input::placeholder { color: #687b88 }
+  & .explorer-search button { color: white }
+  & .explorer-search button:hover { background: #005f50 }
+  & .explorer-suggestions { box-shadow: 0 10px 30px #0920381f; border-color: var(--line) }
+  & :is(.explorer-suggestions,.catalog-platforms,.catalog-table) { scrollbar-color: #c5d1d9 transparent }
+  & :is(.explorer-suggestion:hover,.pass-tools button:hover,.offer-table tbody tr:is(:hover,:focus-within)) {
+    background: var(--subtle); color: var(--text);
+  }
+  & .pass-next { color: var(--mint); background: #fff; border-color: #b5dcd4 }
+  & .exhibit-switch button { background: #fff; border-color: var(--line) }
+  & .exhibit-switch button:hover { border-color: var(--mint) }
+  & .exhibit-wing .pass-face { box-shadow: inset 0 0 7px #ffffff90, 0 3px var(--edge), 0 12px 24px #10264121 }
+  & .explorer-stats div:nth-child(2), & .product-stats > div:last-child { --tone: #366cc2 }
+  & .explorer-stats div:nth-child(3), & .product-stats > div:nth-child(2) { --tone: #16834d }
+  & .explorer-stats svg { box-shadow: none }
+  & .product-stats > div:first-child dd { text-shadow: none }
+  & .product-stats > div:hover { border-color: var(--tone) }
+  & :is(.catalog-platforms button,.catalog-controls > *,.catalog-filters input,.catalog-filters select,
+    .quote-actions > *,.product-labels span,.unavailable .offer-action a) { background: #fff; color: #334959 }
+  & :is(.catalog-platforms button:hover,.catalog-controls button:hover,.catalog-controls label:hover) {
+    color: var(--mint); border-color: #98c4ba;
+  }
+  & :is(.catalog-platforms button[aria-pressed=true],.explorer-suggestion[aria-selected=true],
+    .catalog-active span,.product-labels span:first-child) {
+    color: var(--mint); border-color: #a2dacc; background: var(--selected);
+  }
+  & .listing:is(:hover,:focus-within) { border-color: #97cabe; box-shadow: 0 10px 28px #143e4512 }
+  & :is(.listing-price a,.offer-action a) { border-color: #aedcd3; background: #f1fbf8 }
+  & :is(.listing-price a,.offer-action a):hover { background: var(--mint); color: #fff }
+  & :is(.catalog-stock.ready,.available .offer-status span) { color: #147347; background: #e7f7ed }
+  & :is(.catalog-table th,.offer-table th,.quote-controls h2 span) { background: var(--subtle); color: #465b6b }
+  & :is(.catalog-table td:first-child a,.oos-section[open] > summary) { color: var(--text) }
+  & :is(.offer-title,.catalog-offers td:nth-child(4)) { color: #364d5f }
+  & .offer-source span { background: #eaf2fc; color: #315c94 }
+  & .detail-placeholder { background: var(--subtle) }
+  @media (max-width: 900px) {
+    & :is(.offer-table,.catalog-offers) { box-shadow: none }
+    & :is(.offer-table,.catalog-offers) tbody tr { box-shadow: var(--shadow) }
+  }
+}

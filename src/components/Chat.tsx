@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { createPortal } from "react-dom";
-import { presenceText, type Session } from "./FeedbackLink";
+import { presenceText, type Session } from "./FeedbackChat";
 import "./chat.css";
 
 // Visitor side of the parse sites' live chat (allfeedback shared/live-chat.js).

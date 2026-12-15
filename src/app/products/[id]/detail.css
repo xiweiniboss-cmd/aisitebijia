@@ -52,7 +52,7 @@
   font-weight: 600;
 }
 
-.detail-nav .detail-links a:last-child {
+.detail-nav .detail-links > a {
   padding: 0 16px;
   background: #ffffff08;
   border: 1px solid var(--line);
@@ -103,7 +103,8 @@
 .product-copy h1 {
   margin: 18px 0 12px;
   font-weight: 800;
-  font-size: clamp(36px, 4.25vw, 60px);
+  font-size: clamp(36px, 4.1vw, 56px);
+  text-wrap: balance;
   word-spacing: .045em;
   letter-spacing: -.035em;
   line-height: 1.13;
@@ -328,7 +329,7 @@
   .detail-nav .detail-width { height: 62px }
   .detail-nav .detail-links { gap: 4px }
   .detail-nav .detail-links a { padding-inline: 9px; height: 42px }
-  .detail-nav .detail-links a:last-child { padding-inline: 10px; font-size: 13px }
+  .detail-nav .detail-links > a { padding-inline: 10px; font-size: 13px }
   .detail-body { padding-top: 16px }
   .product-stage {
     flex-direction: column;
@@ -354,7 +355,7 @@
 
 @media (max-width: 370px) {
   .product-detail { --gap: 8px }
-  .detail-nav .detail-links a:last-child svg, .quote-actions svg:first-child { display: none }
+  .detail-nav .detail-links > a svg, .quote-actions svg:first-child { display: none }
   .quote-actions select { padding-left: 12px }
   .product-copy { padding-inline: 15px }
   .product-stats > div { padding-left: 48px }

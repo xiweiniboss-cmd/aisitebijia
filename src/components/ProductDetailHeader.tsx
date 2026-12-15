@@ -4,7 +4,8 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppLogo } from "@/components/AppLogo";
-import { FeedbackLink } from "@/components/FeedbackLink";
+import { AppearanceSettings } from "./AppearanceSettings";
+import { FeedbackChat } from "@/components/FeedbackChat";
 import { OptionalSiPet } from "@/components/OptionalSiPet";
 
 export function ProductDetailHeader() {
@@ -24,14 +25,15 @@ export function ProductDetailHeader() {
             <AppLogo compact />
           </Link>
           <div className="detail-links flex items-center gap-3">
-            <FeedbackLink />
             <Link href={returnHref}>
               <ArrowLeft size={16} />
               返回首页
             </Link>
+            <AppearanceSettings />
           </div>
         </div>
       </header>
+      <FeedbackChat />
       <OptionalSiPet />
     </>
   );

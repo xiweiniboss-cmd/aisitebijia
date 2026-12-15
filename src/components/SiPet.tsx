@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
-import type { ChatStatus } from "./FeedbackLink";
+import type { ChatStatus } from "./FeedbackChat";
 import { SiIdle } from "./SiIdle";
 import "./si-pet.css";
 
@@ -87,7 +87,7 @@ export default function SiPet() {
   const drag = useRef<Drag | null>(null);
   const moved = useRef(false);
 
-  // FeedbackLink owns the status poll (only once a visitor has written).
+  // FeedbackChat owns the status poll (only once a visitor has written).
   // The pet just mirrors it and asks for fresh presence when its bubble opens.
   useEffect(() => {
     let previous = 0;

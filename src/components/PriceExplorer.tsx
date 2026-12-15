@@ -2,7 +2,7 @@
 
 import {
   ArrowUpDown, ArrowUpRight, CheckCircle2, ChevronDown, CircleOff, Clock3, Database,
-  Layers3, LayoutGrid, List, Package, Plus, Search, SlidersHorizontal, Store, Table2, X,
+  Layers3, LayoutGrid, List, Package, Search, SlidersHorizontal, Store, Table2, X,
 } from "lucide-react";
 import { useOffers } from "./useOffers";
 import { InteractiveProductShowcase } from "./InteractiveProductShowcase";
@@ -13,7 +13,8 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode 
 import { sourceLabel, sourceSecondaryLabel } from "@/components/offerLabels";
 import { AppLogo } from "@/components/AppLogo";
 import { BrandIcon } from "@/components/BrandIcon";
-import { FeedbackLink } from "@/components/FeedbackLink";
+import { AppearanceSettings } from "./AppearanceSettings";
+import { FeedbackChat } from "@/components/FeedbackChat";
 import { OptionalSiPet } from "@/components/OptionalSiPet";
 import {
   collectOfferFlags,
@@ -149,12 +150,7 @@ export function PriceExplorer({ data }: { data: ExplorerData }) {
       <header className="explorer-nav">
         <div className="explorer-width">
           <Link href="/" aria-label="可乐AI比价 首页"><AppLogo /></Link>
-          <div className="explorer-links">
-            <FeedbackLink />
-            <button onClick={() => window.dispatchEvent(new Event("open-submission-floater"))}>
-              <Plus size={17} />提交渠道
-            </button>
-          </div>
+          <AppearanceSettings />
         </div>
       </header>
 
@@ -268,6 +264,7 @@ export function PriceExplorer({ data }: { data: ExplorerData }) {
       <footer className="explorer-width">
         最低价只统计有货报价，缺货渠道可在商品页展开查看。价格、库存和售后规则以原平台为准。
       </footer>
+      <FeedbackChat />
       <OptionalSiPet />
     </div>
   );
