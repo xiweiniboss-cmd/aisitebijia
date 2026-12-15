@@ -8,7 +8,7 @@ const USER_AGENT = "aisitebijia-price-sync/1.0 (+https://aisitebijia.xiweiniboss
 // Rows expire this long after the last successful sync. 6h tolerates a missed hourly run (the box loop sleeps sometimes);
 // anything older is "stale" and is neither listed nor counted.
 const SYNC_TTL_HOURS = 6;
-const SYNC_RULES = "20261215.4";
+const SYNC_RULES = "20261215.5";
 
 export const AIPRICE_SOURCE = {
   id: "aiprice-club-snapshot",
@@ -473,6 +473,21 @@ export function buildPriceAiRows(snapshots, nowIso) {
       if (seenLinks.has(key) || (shop && seenShops.has(shop))) { skip("newer_snapshot"); continue; }
       const price = Number(offer.price);
       const mappedId = priceaiProductIdFor(product, offer.title);
+      // The minimum can update before the cached Top 5 is rebuilt. When the
+      // timestamps establish that order, an older, cheaper result is no longer
+      // confirmed. Don't infer a stock-out or discard newer preset observations.
+      const floor = product.lowest_offer;
+      const rankedAt = Date.parse(product.snapshot_generated_at);
+      if (product.in_stock_count > 0 && floor?.url && floor.price === product.lowest_price &&
+          floor.currency === "CNY" && ["in_stock", "low_stock"].includes(floor.status) &&
+          price < floor.price && Date.parse(product.latest_seen_at) > rankedAt &&
+          ["in_stock", "low_stock"].includes(offer.status) && offer.stock_count !== 0 &&
+          mappedId === priceaiProductId(product) && mappedId === priceaiProductIdFor(product, floor.title) &&
+          (product.top_offers || []).includes(offer) &&
+          !(Date.parse(offer.verified_at || offer.last_seen_at) > rankedAt)) {
+        skip("stale_ranking");
+        continue;
+      }
       // These are per-unit services or free accounts. Keep the anti-bait floor for subscriptions.
       const smallUnit = /-phone-verification$/.test(mappedId) ||
         ["phone-verification", "virtual-card", "chatgpt-codex-service", "cursor-account"].includes(mappedId) ||

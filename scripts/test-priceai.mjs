@@ -32,6 +32,22 @@ for (const base of ["chatgpt-pro-5x", "chatgpt-pro-20x", "chatgpt-pro-500", "cla
 assert.equal(clean(feed([{ ...offer, title: "GPT Plus 半价优惠代充" }]))[0].canonical_product_id, "chatgpt-plus-discount");
 assert.equal(clean(feed([{ ...offer, title: "GPT Plus 充值12个月" }]))[0].canonical_product_id, "chatgpt-plus-year");
 assert.notEqual(PRICEAI_SLUG_MAP["gemini-pro-year"], PRICEAI_SLUG_MAP["gemini-pro-recharge"]);
+// Different links can disagree when the minimum updates before the ranking.
+const outdated = feed([offer, independent]);
+Object.assign(outdated.products[0], {
+  in_stock_count: 5, lowest_price: 90, lowest_offer: { ...offer, currency: "CNY" },
+  snapshot_generated_at: "2026-12-15T14:50:00Z", latest_seen_at: "2026-12-15T14:59:00Z",
+});
+assert.deepEqual(clean(outdated).map(r => r.price), [90]);
+outdated.products[0].top_offers[1] = { ...independent, status: "out_of_stock" };
+assert.equal(clean(outdated).at(-1).status, "out_of_stock");
+outdated.products[0].top_offers[1] = { ...independent, title: "GPT Plus 半价代充" };
+assert.equal(clean(outdated)[0].canonical_product_id, "chatgpt-plus-discount");
+outdated.products[0].top_offers[1] = { ...independent, verified_at: now };
+assert.deepEqual(clean(outdated).map(r => r.price), [85, 90]);
+outdated.products[0].top_offers[1] = independent;
+outdated.products[0].latest_seen_at = "2026-12-15T14:40:00Z";
+assert.deepEqual(clean(outdated).map(r => r.price), [85, 90]);
 const corrected = feed([{ ...offer, url: "https://www.16688.com.cn/goods/G123" }]);
 corrected.products[0].lowest_offer = { ...offer, url: "https://www.16688.store/goods/G123", price: 95 };
 assert.deepEqual(clean(corrected).map(r => r.price), [95]);
