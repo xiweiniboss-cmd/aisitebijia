@@ -1,5 +1,4 @@
 import "server-only";
-import { priceAiIds } from "../../scripts/lib/priceai-products.mjs";
 
 import { listSubmissions, mapSourceRow } from "./admin";
 import {
@@ -520,7 +519,7 @@ async function readProductOffers(id: string, section: StockSection) {
   const offers = [...collected, ...imported].sort(compareOffers).slice(0, PUBLIC_OFFER_LIMIT);
 
   return {
-    offers,
+    offers: offers.map(publicOffer),
     total: collected.length + (importedCount ?? imported.length),
     section,
     generatedAt: recent?.generatedAt ?? new Date().toISOString(),
@@ -543,7 +542,7 @@ async function readOffers(filters: OfferListFilters) {
     .filter((offer) => !offer.hidden)
     .map((offer) => {
       const product = resolveExplorerProduct(offer, products);
-      return { offer, product };
+      return { offer: publicOffer(offer), product };
     })
     .filter(({ offer, product }) => {
       const haystack = [
@@ -609,8 +608,24 @@ function buildDashboard(
   };
 }
 
-function toExplorerProductSummary({ offers, ...summary }: ProductGroup): ExplorerProductSummary {
-  return { ...summary, offerSearchText: buildOfferSearchText(offers) };
+// Keep feed metadata server-side. Only project after grouping and deduplication,
+// since both need the original source id and tier tags.
+function publicOffer(offer: RawOffer): RawOffer {
+  if (offer.sourceId !== priceAiSource) return offer;
+  const store = offer.sourceStoreName?.trim();
+  const merchant = store && !/^priceai\b/i.test(store) ? store : null;
+  return {
+    ...offer,
+    id: offer.id.replace(/^import-priceai-/, "quote-"),
+    sourceId: null,
+    sourceName: merchant || "未记录渠道",
+    sourceStoreName: merchant,
+    tags: offer.tags.filter(tag => !/^priceai\b/i.test(tag)),
+  };
+}
+
+function toExplorerProductSummary({ offers, lowestOffer, ...summary }: ProductGroup): ExplorerProductSummary {
+  return { ...summary, lowestOffer: lowestOffer && publicOffer(lowestOffer), offerSearchText: buildOfferSearchText(offers) };
 }
 
 function buildOfferSearchText(offers: RawOffer[]): string {
@@ -618,7 +633,8 @@ function buildOfferSearchText(offers: RawOffer[]): string {
 
   for (const offer of offers) {
     if (parts.size >= 24) break;
-    [offer.sourceTitle, offer.sourceName, offer.sourceStoreName || ""]
+    const { sourceTitle, sourceName, sourceStoreName } = publicOffer(offer);
+    [sourceTitle, sourceName, sourceStoreName || ""]
       .filter(Boolean)
       .forEach((value) => parts.add(value));
   }
@@ -707,20 +723,4 @@ function mapCrawlRun(row: Record<string, unknown>): CrawlRun {
         ? (row.details as Record<string, unknown>)
         : null,
   };
-}
-
-// Upstream inventory counts refer to the entire PriceAI listing, not our filtered subset.
-export async function getPriceAiCoverage(productId: string) {
-  const supabase = getSupabaseServerClient();
-  if (!supabase) return null;
-  const { data } = await supabase.from("crawl_runs")
-    .select("details").eq("source_id", "priceai-cc-snapshot").eq("status", "success")
-    .order("started_at", { ascending: false }).limit(1).maybeSingle();
-  const details = data?.details;
-  if (!details?.coverage || details.stale || !(Date.parse(details.generatedAt) > Date.now() - 2 * 3600000)) return null;
-  const slug = Object.keys(details.coverage).find(key => (priceAiIds[key] || key) === productId);
-  if (!slug || !/^[a-z0-9-]+$/.test(slug)) return null;
-  const { available, total } = details.coverage[slug];
-  if (!Number.isInteger(available) || !Number.isInteger(total) || total < available || available < 0) return null;
-  return { slug, available: Number(available), total: Number(total), generatedAt: String(details.generatedAt) };
 }
