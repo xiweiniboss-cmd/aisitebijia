@@ -7,8 +7,6 @@ export const metadata: Metadata = {
   title: { default: "可乐AI比价", template: "%s | 可乐AI比价" },
   description: "可乐AI比价聚合多渠道 AI 订阅报价，比较有货最低价、库存和更新时间，直达原始渠道。",
   applicationName: "可乐AI比价",
-  manifest: "/manifest.webmanifest",
-  other: { "apple-mobile-web-app-title": "可乐AI比价" },
   icons: {
     shortcut: ["/favicon.ico?v=2"],
     icon: [
@@ -28,6 +26,9 @@ export default function RootLayout({
   return (
     <html lang="zh-CN" className="h-full antialiased" suppressHydrationWarning>
       <head>
+        {/* Browsers ignore manifests streamed into the body on dynamic product pages. */}
+        <link rel="manifest" href="/manifest.webmanifest" />
+        <meta name="apple-mobile-web-app-title" content="可乐AI比价" />
         <script dangerouslySetInnerHTML={{ __html:
           'try{if(localStorage.getItem("kele-skin")==="dark")document.documentElement.dataset.skin="dark"}catch{}'
         }} />
