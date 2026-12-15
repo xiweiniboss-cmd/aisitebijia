@@ -7,9 +7,16 @@ export const metadata: Metadata = {
   title: { default: "可乐AI比价", template: "%s | 可乐AI比价" },
   description: "可乐AI比价聚合多渠道 AI 订阅报价，比较有货最低价、库存和更新时间，直达原始渠道。",
   applicationName: "可乐AI比价",
+  manifest: "/manifest.webmanifest",
+  other: { "apple-mobile-web-app-title": "可乐AI比价" },
   icons: {
-    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
-    shortcut: ["/icon.svg"],
+    shortcut: ["/favicon.ico?v=2"],
+    icon: [
+      { url: "/kele-32.png", type: "image/png", sizes: "32x32" },
+      { url: "/kele-192.png", type: "image/png", sizes: "192x192" },
+      { url: "/icon.svg?v=2", type: "image/svg+xml", sizes: "any" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png?v=2", type: "image/png", sizes: "180x180" }],
   },
 };
 
