@@ -14,9 +14,11 @@ import "./showcase-intro.css";
 // Start with one popular product per platform, then include the rest of the catalog.
 function orderShowcase(products: ExplorerProductSummary[]) {
   const byCount = [...products].sort((a, b) => b.offerCount - a.offerCount);
-  const featured = platformOptions.flatMap((platform) =>
-    byCount.filter((item) => item.platform === platform).slice(0, 1),
-  );
+  const plus = byCount.find((item) => item.id === "chatgpt-plus" && item.inStockCount > 0);
+  const featured = platformOptions.flatMap((platform) => {
+    if (platform === "ChatGPT" && plus) return [plus];
+    return byCount.filter((item) => item.platform === platform).slice(0, 1);
+  });
   const deck = [...featured, ...byCount.filter((item) => !featured.includes(item))];
   // Keep two different platforms on either side of the first selection.
   if (featured.length >= 3) {
