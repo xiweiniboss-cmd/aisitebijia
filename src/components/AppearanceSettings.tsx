@@ -1,12 +1,12 @@
 "use client";
 
-import { Check, ChevronDown, Mountain, Moon, Settings, Sun } from "lucide-react";
+import { Check, ChevronDown, Leaf, Moon, Settings, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 const skins = [
   { id: "light", label: "纯白", icon: Sun },
   { id: "dark", label: "深色", icon: Moon },
-  { id: "si", label: "祀", icon: Mountain },
+  { id: "si", label: "祀的画", icon: Leaf },
 ] as const;
 
 export function AppearanceSettings() {

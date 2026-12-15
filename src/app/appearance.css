@@ -74,7 +74,7 @@
 }
 
 /* White is the fallback when no preference is saved or storage is disabled. */
-html:not([data-skin=dark]) :is(.explorer, .product-detail) {
+html:not([data-skin=dark], [data-skin=si]) :is(.explorer, .product-detail) {
   color-scheme: light;
   --base: #fff;
   --panel: #fff;
@@ -147,127 +147,207 @@ html:not([data-skin=dark]) :is(.explorer, .product-detail) {
 }
 
 .skin-sample[data-sample=si] {
-  color: #175b52;
-  background: linear-gradient(145deg, #fff7df, #a5d9bd);
-  border-color: #c4af76;
+  color: #ffcf88;
+  background: linear-gradient(145deg, #bd4126, #2f1b2b);
+  border-color: #b6865e;
 }
 
-/* 祀 shares the light skin's readable tables and form states. */
-html:root[data-skin=si] :is(.explorer, .product-detail) {
-  --base: #eff4eb;
-  --panel: #fffdf6;
+/* 祀的画 · Keep the moon gate between the search and the draggable card. */
+html[data-skin=si] :is(.explorer, .product-detail) {
+  --base: #19161c;
+  --panel: #28232a;
   --surface: var(--panel);
-  --line: #c8d5c4;
-  --text: #183b35;
-  --muted: #48635a;
-  --mint: #086757;
-  --subtle: #eff5ea;
-  --selected: #d6ecdd;
-  --shadow: 0 5px 18px #214b3810;
-  --gold: #c1a363;
-  --landscape: url(/si-landscape.webp);
-  background: linear-gradient(#fcf8ed, var(--base) 850px);
+  --line: #f1ca932e;
+  --text: #fff6e9;
+  --ink: var(--text);
+  --muted: #c9bcc0;
+  --mint: #ffcb8f;
+  --accent: var(--mint);
+  --alert: #ff9e91;
+  --danger: var(--alert);
+  --gold-line: #e3b57773;
+  --selected: #5a302c;
+  --courtyard: url(/si-courtyard.webp);
+  background: linear-gradient(#36212a, var(--base) 850px);
+  color: var(--text);
 
-  & :is(.explorer-nav, .detail-nav) {
-    background: #fffcf2ed;
-    border-color: #ccb47d99;
+  & :is(.explorer-nav,.detail-nav) {
+    background: #1d181df5;
+    border-color: var(--line);
   }
-  & :is(.appearance-trigger, .skin-picker, .explorer-search, .listing,
-    .product-stats > div, .offer-table, .catalog-table, .exhibit-switch button) {
-    background: var(--panel);
+  & :is(.skin-picker,.appearance-trigger,.detail-links > a,.si-fold) {
+    border-color: var(--gold-line);
+    background: #2c2228;
+    color: var(--text);
   }
-  & .skin-picker { border-color: var(--gold) }
-  & :is(.hero-copy, .product-copy) h1 {
-    font-family: "Songti SC", "STSong", "Noto Serif CJK SC", SimSun, serif;
-    letter-spacing: .01em;
-    text-shadow: 0 1px 5px #fffdf2;
+  & :is(.hero-copy,.product-copy) h1 {
+    font-family: "Songti SC", STSong, "Noto Serif CJK SC", SimSun, serif;
+    letter-spacing: .015em;
+    text-shadow: 0 3px 16px #1b0d1b;
   }
+  & .hero-copy h1 { font-size: clamp(29px, 3.2vw, 45px) }
   & .hero-copy h1::after {
     content: "祀";
     display: inline-block;
     vertical-align: middle;
-    margin-left: .45em;
-    padding: .12em;
+    margin-left: .5em;
+    padding: .16em;
     font-size: .39em;
     line-height: 1;
-    color: #fff9df;
-    background: #ae4230;
-    border: 1px solid #ae4230;
-    border-radius: .18em;
-    box-shadow: inset 0 0 0 1px #fff4da;
+    color: #fff0c8;
+    background: #af3826;
+    border: 1px solid #af3826;
+    border-radius: .15em;
+    box-shadow: inset 0 0 0 1px #ffce98;
     transform: rotate(5deg);
+  }
+  & .explorer-hero {
+    grid-template-columns: 34% 32% 34%;
+    grid-template-areas: "intro . stage" "info . stage";
   }
   & .explorer-hero::before {
     content: "";
     position: absolute;
     pointer-events: none;
-    inset: 0 calc(50% - 50vw) -55px;
-    background: radial-gradient(ellipse 51% 74% at 21% 47%, #fffbf0ed 4%, #fffbf0ab 45%, transparent 73%),
-      var(--landscape) center / 100% 100% no-repeat;
-    mask-image: linear-gradient(black 56%, transparent 91%);
+    inset: 0 calc(50% - 50vw) -65px;
+    background: linear-gradient(90deg, #170f19c9, #190e1a80 26%, transparent 39%),
+      var(--courtyard) center top / cover no-repeat;
+    mask-image: linear-gradient(black 67%, transparent 100%);
   }
-  & .product-stage {
-    border-color: #d9c999;
-    background: linear-gradient(90deg, #fffcf2ed 40%, transparent 75%),
-      linear-gradient(transparent 70%, #fffaf0 100%),
-      var(--landscape) center / cover;
+  & :is(.explorer-updated,.hero-copy p,.product-copy p,.product-time,.exhibit-info small,.pass-tools,.exhibit-switch i) {
+    color: #f0ded1;
+    text-shadow: 0 1px 5px #120c13;
   }
-  & .product-stage .pass-view { background: none }
-  & .exhibit-scene:not([data-intro=playing])::before { background: none }
-  & .explorer-search { border-color: #96ad91; box-shadow: 0 4px 16px #254d3917 }
-  & .explorer-search:focus-within { border-color: var(--mint); box-shadow: 0 0 0 3px var(--selected) }
-  & .explorer-search button { background: #126655; box-shadow: inset 0 0 0 2px #126655, inset 0 0 0 3px #e4cd8a }
-  & .explorer-search button:hover { background: #084638 }
-  & .explorer-updated > span { box-shadow: 0 0 0 4px #498c7220 }
-  & .exhibit-info a { border-color: #adc3b3 }
+  & .explorer-updated > span { box-shadow: 0 0 0 4px #ffd28422, 0 0 12px #ff9a50 }
+  & .explorer-search {
+    width: 100%;
+    border-color: var(--gold-line);
+    background: #211a20ed;
+    border-radius: 10px;
+    box-shadow: 0 6px 20px #0c080c40;
+  }
+  & .explorer-search:focus-within { border-color: var(--mint); box-shadow: 0 0 0 3px #ffc57b22 }
+  & .explorer-search > svg { color: var(--mint) }
+  & .explorer-search input::placeholder { color: var(--muted) }
+  & .explorer-search button {
+    color: #321e16;
+    background: linear-gradient(110deg, #ffdb9e, #f6a869);
+    border-radius: 6px;
+  }
+  & .explorer-search button:hover { background: #ffe4b3 }
+  & .exhibit-info { gap: 12px; max-width: none; text-shadow: 0 1px 5px #120c13 }
   & .exhibit-info b { white-space: nowrap }
-  & :is(.pass-tools, .exhibit-switch) { color: var(--text); text-shadow: 0 0 4px var(--panel) }
-  & .pass-view {
-    --edge: #ffe6a3;
-    --metal: #89c4ab;
-  }
+  & .exhibit-info a { border-color: var(--gold-line); padding-left: 12px }
+  & .exhibit-scene:not([data-intro=playing])::before { background: none }
+  & .exhibit-wing { display: none }
+  & .exhibit .pass-grip { width: min(72%, 288px) }
+  & .exhibit .pass-view { padding-bottom: 4% }
+  & .exhibit .pass-tools { left: 1% }
+  & .exhibit-switch { right: 5% }
+  & .exhibit-switch button { background: #281d24c9; border-color: var(--gold-line) }
+  & .pass-view { --edge: #ffda9a; --metal: #e08a5b }
   & .pass-view .pass-front {
     background:
-      url(/pet/si-ink.webp) right 1% center / 35% auto no-repeat,
-      linear-gradient(120deg, #053e36ef 8%, #075850b5 65%, #80c4a582),
-      var(--landscape) right center / cover;
-    box-shadow: inset 0 0 0 1.5cqw #08433c, inset 0 0 0 1.8cqw #ffe6a3, 0 10px 25px #103e3866;
+      linear-gradient(120deg, #35131c99, #7b282283 58%, #37121b59),
+      var(--courtyard) left top / auto 146%;
+    box-shadow: inset 0 0 0 1.5cqw #461b23, inset 0 0 0 1.8cqw #ffc679, 0 12px 25px #140c17aa;
   }
-  & .pass-view .pass-mark { margin-right: 22% }
   & .pass-chip { background: linear-gradient(135deg, #f9e1af, #bb944e, #fff4cb, #e1b36a) }
-  & .exhibit-wing { filter: saturate(.45); opacity: .92 }
+  & .pass-back { background: linear-gradient(125deg, #51242b, #211a23) }
+  & .product-stage {
+    justify-content: space-between;
+    border-color: var(--gold-line);
+    background: linear-gradient(90deg, #1e1420ee, #1d121cb8 32%, transparent 48%),
+      var(--courtyard) center / cover;
+  }
+  & .product-copy { width: 36%; padding: 26px }
+  & .product-copy h1 { font-size: clamp(30px, 3.1vw, 44px) }
+  & .product-stage .pass-view { width: 33%; background: none }
+  & .product-stage .pass-grip { width: 72% }
   & .explorer-stats {
     position: relative;
-    border-color: #cfbb83;
-    background: linear-gradient(110deg, #fffbef, #f4f9ee, #fffbef);
-    box-shadow: inset 0 0 0 4px #fffdf6, inset 0 0 0 5px #dcc99691, var(--shadow);
+    border-radius: 12px;
+    border-color: var(--gold-line);
+    background: linear-gradient(110deg, #38262a, #282129 45%, #372328);
+    box-shadow: inset 0 0 0 4px #271d22, inset 0 0 0 5px #edbc8126, 0 8px 28px #0c080c38;
   }
-  & .explorer-stats div:first-child { --tone: var(--mint) }
-  & :is(.explorer-stats div:nth-child(2), .product-stats > div:last-child) { --tone: #946822 }
-  & :is(.catalog-platforms button, .catalog-controls > *, .quote-actions > *) {
-    color: var(--text);
+  & :is(.explorer-stats div:nth-child(2),.product-stats > div:last-child) { --tone: #d7b5ef }
+  & :is(.explorer-stats dt,.product-stats dt,.listing-summary,.offer-title,.product-labels span) { color: var(--muted) }
+  & :is(.catalog-platforms button,.catalog-controls > *,.catalog-filters input,.catalog-filters select,
+    .quote-actions > *,.offer-table,.catalog-table,.product-stats > div,.pass-next,.offer-source span) {
     background: var(--panel);
+    color: var(--text);
+    border-color: var(--line);
   }
-  & .catalog-platforms button[aria-pressed=true] {
-    color: #fff9df;
-    background: var(--mint);
-    border-color: var(--gold);
+  & :is(.catalog-platforms button[aria-pressed=true],.catalog-active span,.explorer-suggestion:is(:hover,[aria-selected=true]),
+    .catalog-controls button:is([aria-pressed=true],[aria-expanded=true]),.product-labels span:first-child,.product-stats > div:first-child) {
+    background: var(--selected);
+    border-color: var(--gold-line);
+    color: var(--mint);
   }
-  & .catalog-platforms button[aria-pressed=true] .platform-mark :is(img,svg) { filter: brightness(0) invert(1) }
-  & :is(.listing-price a, .offer-action a) { background: var(--subtle); border-color: #afc8b7 }
-  & :is(.listing-price a, .offer-action a):hover { background: var(--mint) }
-  & .listing:is(:hover,:focus-within) { border-color: var(--gold) }
+  & :is(.explorer-suggestions,.listing:is(:hover,:focus-within),.catalog-platforms button:hover) { border-color: var(--gold-line) }
+  & :is(.catalog-table,.offer-table) th { background: #352a31; color: var(--muted) }
+  & .listing { background: linear-gradient(125deg, #30252b, #241f27) }
+  & :is(.listing-price a,.offer-action a) { background: #febb7012; border-color: var(--gold-line) }
+  & :is(.listing-price a,.offer-action a):hover { background: var(--mint); color: var(--base) }
 
-  @media (max-width: 740px) {
-    & .exhibit-info { max-width: none }
+  @media (min-width: 1600px) {
     & .explorer-hero::before {
-      background: linear-gradient(#fffaf0 2%, #fffaf0cb 21%, transparent 50%),
-        var(--landscape) 72% bottom / auto 85% no-repeat;
-      mask-image: linear-gradient(black 55%, transparent 81%);
+      background: linear-gradient(90deg, #291e25, transparent 18% 82%, #291e25),
+        var(--courtyard) center top / 1600px auto no-repeat;
+      max-width: 1600px;
+      margin: auto;
     }
+  }
+  @media (min-width: 1101px) and (max-width: 1310px) {
+    & .exhibit .pass-grip { width: 61% }
+    & .exhibit .pass-view { padding-right: 12% }
+  }
+  @media (min-width: 741px) and (max-width: 1100px) {
+    & .explorer-hero {
+      grid-template-columns: 43% 20% 37%;
+      grid-template-areas: "intro . stage" "info . stage";
+    }
+    & .explorer-hero::before {
+      background: linear-gradient(90deg, #160e19f2, #1c111dd9 32%, transparent 53%),
+        var(--courtyard) center top / cover no-repeat;
+    }
+    & .exhibit .pass-tools { bottom: 44px }
+    & .exhibit .pass-grip { width: min(94%, 222px) }
+    & .exhibit-info a { padding-left: 6px; white-space: nowrap }
+    & .explorer-search { padding-left: 10px; gap: 6px }
+    & .explorer-search button { padding-inline: 12px }
+    & .explorer-search input::placeholder { font-size: 13px }
     & .product-stage {
-      background: linear-gradient(#fffaf0 12%, #fffaf0e8 43%, transparent 74%, #fffaf0 100%),
-        var(--landscape) 72% bottom / auto 68% no-repeat, var(--panel);
+      background: linear-gradient(90deg, #1e1420f5, #1d121cce 39%, transparent 58%),
+        var(--courtyard) center / cover;
     }
+    & .exhibit-switch { right: 12% }
+    & .exhibit-info { gap: 6px }
+    & .product-copy { width: 43% }
+  }
+  @media (max-width: 740px) {
+    & .explorer-hero { padding-top: clamp(155px, 46vw, 240px) }
+    & .explorer-hero::before {
+      height: clamp(212px, 62vw, 310px);
+      background: var(--courtyard) center / cover;
+      mask-image: linear-gradient(black 53%, transparent);
+    }
+    & .hero-copy h1 { font-size: clamp(29px, 8.8vw, 40px) }
+    & .exhibit { height: 246px }
+    & .exhibit .pass-grip { width: min(70%, 196px) }
+    & .exhibit .pass-view { padding-bottom: 38px }
+    & .exhibit .pass-tools { left: 0 }
+    & .exhibit-switch { right: 0 }
+    & .exhibit-info { gap: 7px; margin-top: 8px }
+    & .exhibit-info a { padding-left: 6px }
+    & .product-stage {
+      padding-top: 152px;
+      background: linear-gradient(transparent 94px, var(--panel) 198px),
+        var(--courtyard) center top / auto 212px no-repeat;
+    }
+    & .product-copy { width: 100%; padding: 14px 18px 0 }
+    & .product-stage .pass-view { width: 100%; min-height: 226px }
+    & .product-stage .pass-grip { width: min(65%, 220px) }
   }
 }
