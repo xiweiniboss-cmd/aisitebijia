@@ -49,6 +49,7 @@ export const priceAiProducts = [
   ["gift-card", "礼品卡", "其他", "Apple / 通用礼品卡", "按商家标明的国家、面额和币种区分礼品卡。", "礼品卡"],
   ["chatgpt-plus-discount", "ChatGPT Plus 半价代充", "ChatGPT", "优惠资格", "半价或折扣渠道充值，需确认自己的账号是否符合活动条件。"],
   ["chatgpt-plus-year", "ChatGPT Plus 年付", "ChatGPT", "12 个月", "按一年计价的 ChatGPT Plus 充值。"],
+  ["chatgpt-team-owner", "ChatGPT Team 母号代充", "ChatGPT", "母号 / 多席位", "为团队母号开通多个席位，价格按整组计算，请核对标准和高级席位数。"],
   ["chatgpt-team-day", "ChatGPT Team 短期席位", "ChatGPT", "当日 / 短期", "限时共享席位，价格按单次或短期使用计，注意移出时间。"],
   ["perplexity-recharge", "Perplexity Pro 充值", "其他", "订阅充值", "个人账号订阅充值或卡密兑换，请核对套餐期限。"],
 ].map(([id, displayName, platform, spec, summary, productType = "订阅/会员"]) =>

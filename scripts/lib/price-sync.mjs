@@ -216,6 +216,7 @@ function priceaiProductIdFor(product, title) {
   const base = priceaiProductId(product);
   if (base === "chatgpt-plus" && /半价|折扣/.test(t)) return "chatgpt-plus-discount";
   if (base === "chatgpt-plus" && /年卡|年付|12个?月/.test(t)) return "chatgpt-plus-year";
+  if (base === "chatgpt-team-business" && /母号(?:代充|充值)/.test(t)) return "chatgpt-team-owner";
   if (base === "chatgpt-team-business" && /(?:晚[上间]?|当天)\d+点踢|日抛/.test(t)) return "chatgpt-team-day";
   if (base === "perplexity-account" && /充值|卡密/.test(t)) return "perplexity-recharge";
   if (base === "gemini-free-account" && /gmail|谷歌邮箱/.test(t) && !/反重力|gemini/.test(t)) return "gmail-account";

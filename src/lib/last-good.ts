@@ -39,7 +39,7 @@ async function cacheUrl(key: string) {
   // Keep user search terms out of cache URLs.
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
   const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  return `https://aisitebijia.xiweiniboss.workers.dev/__last-good/v2/${hash}`;
+  return `https://aisitebijia.xiweiniboss.workers.dev/__last-good/v3/${hash}`;
 }
 
 type Snapshot = { generatedAt: string };

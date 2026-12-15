@@ -42,7 +42,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     platform: "ChatGPT",
     productType: "订阅/会员",
     spec: "Team / Business",
-    summary: "Team、Business、团队号、母号、邀请或自动拉。",
+    summary: "Team、Business 团队席位或邀请。短期席位及母号代充分开比价。",
     aliases: ["team", "团队", "商业版", "business", "t5", "t5倍", "母号", "自动拉", "直拉", "邀请", "团队号"],
   },
   {
@@ -298,6 +298,7 @@ function titleProductOverride(title: string, productId: string) {
     if (/半价|折扣/.test(t)) return "chatgpt-plus-discount";
     if (/年付|年卡|12个?月/.test(t)) return "chatgpt-plus-year";
   }
+  if (/gpt/.test(t) && /team|business/.test(t) && /母号(?:代充|充值)/.test(t)) return "chatgpt-team-owner";
   if (/codex/.test(t) && /点数|额度点/.test(t) && /充值/.test(t)) return "chatgpt-codex-credits";
   if (/grok/.test(t) && /三合一/.test(t)) {
     if (/premium/.test(t)) return "grok-premium";
