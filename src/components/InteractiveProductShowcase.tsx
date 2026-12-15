@@ -51,7 +51,7 @@ export function InteractiveProductShowcase({ products, hrefFor, children }: {
     window.addEventListener("pointerdown", skip);
     window.addEventListener("keydown", skip);
     window.addEventListener("scroll", skip);
-    const fallback = window.setTimeout(skip, 3000);
+    const fallback = window.setTimeout(skip, 4000);
     return () => {
       window.removeEventListener("pointerdown", skip);
       window.removeEventListener("keydown", skip);

@@ -69,7 +69,7 @@
   width: 100%;
   height: 100%;
   /* Project each surface in the same perspective, even on WebKit's software renderer. */
-  --pose: rotateX(10deg) rotateY(-19deg) rotateZ(-8deg);
+  --pose: rotateX(10deg) rotateY(calc(-19deg + var(--showcase-turn, 0deg))) rotateZ(-8deg);
   perspective: 950px;
 }
 
