@@ -1,5 +1,6 @@
 // Hourly price sync for snapshot sources (PriceAI official feed; AI价网 optional, off by default).
 // Uses plain fetch + Supabase REST so it runs both in Node (CLI / CI) and inside the Cloudflare Worker.
+import { priceAiProducts } from "./priceai-products.mjs";
 import { createHash } from "node:crypto";
 import { invalidReason, isOutOfStock, sharedUrlSet } from "./offer-rules.mjs";
 
@@ -7,6 +8,15 @@ const USER_AGENT = "aisitebijia-price-sync/1.0 (+https://aisitebijia.xiweiniboss
 // Rows expire this long after the last successful sync. 6h tolerates a missed hourly run (the box loop sleeps sometimes);
 // anything older is "stale" and is neither listed nor counted.
 const SYNC_TTL_HOURS = 6;
+const SYNC_RULES = "20261215.1";
+
+// Reproduce the supplied export from the immutable public mirror. Only the digest and
+// snapshot metadata are committed. Missing listings retain the original expiry.
+const EXPORT = {
+  id: "20261215144127-64521a254a4e",
+  generatedAt: "2026-12-15T14:41:27.790Z",
+  productsSha256: "c138a96642b44efe7b9c020bf59807c26b6c236b2682fc6bae1d4828987849ca",
+};
 
 export const AIPRICE_SOURCE = {
   id: "aiprice-club-snapshot",
@@ -40,8 +50,10 @@ export const PRICEAI_SLUG_MAP = {
   "chatgpt-pro-20x-account": "chatgpt-pro-20x",
   "chatgpt-pro-500": "chatgpt-pro-500",
   "chatgpt-pro-500-account": "chatgpt-pro-500",
-  "chatgpt-codex-credits": "openai-api-cdk",
+  "chatgpt-codex-credits": "chatgpt-codex-credits",
   "chatgpt-codex-service": "chatgpt-misc",
+  "claude-team-standard": "claude-team-standard",
+  "claude-team-premium": "claude-team-premium",
   "claude-pro-month": "claude-pro-month",
   "claude-pro-month-account": "claude-pro-month",
   "claude-max-5x": "claude-max-5x",
@@ -52,7 +64,7 @@ export const PRICEAI_SLUG_MAP = {
   "gemini-pro-year": "gemini-pro-year",
   "gemini-pro-recharge": "gemini-pro-year",
   "gemini-ultra": "gemini-ultra",
-  "gemini-ultra-5x": "gemini-ultra",
+  "gemini-ultra-5x": "gemini-ultra-5x",
   "gemini-plus": "gemini-plus",
   "super-grok": "super-grok",
   "grok-super": "super-grok",
@@ -130,7 +142,7 @@ const AIPRICE_FIXED_MAP = {
   "claude-max-20x": "claude-max-20x",
   "claude-free": "claude-account",
   "gemini-pro": "gemini-pro-year",
-  "gemini-ultra-5x": "gemini-ultra",
+  "gemini-ultra-5x": "gemini-ultra-5x",
   "gemini-ultra-20x": "gemini-ultra",
   "gemini-plus": "gemini-plus",
   "grok-super": "super-grok",
@@ -258,7 +270,16 @@ function guardPriceAiTier(productId, title) {
 }
 
 function priceaiProductIdFor(product, title) {
+  const t = String(title || "").normalize("NFKC").toLowerCase().replace(/×/g, "x");
   const base = priceaiProductId(product);
+  if (product.slug === "chatgpt-plus" && /试用/.test(product.name)) return "chatgpt-plus-trial";
+  if (product.slug === "super-grok" && /premium/i.test(product.name)) return "grok-premium";
+  if (/claude/.test(t) && /team/.test(t) && /standard|1\.25/.test(t)) return "claude-team-standard";
+  if (/claude/.test(t) && /team/.test(t) && /premium|6\.25/.test(t)) return "claude-team-premium";
+  if (/^chatgpt-pro-/.test(base) && /pro\s*10\s*x\b/.test(t)) return "chatgpt-pro-10x";
+  if (base.startsWith("chatgpt-") && /(?:晚[上间]?|当天)\d+点踢|剩余\d+-\d+天|\d+号到期|(?<!非)速刷/.test(t)) return "chatgpt-misc";
+  if (product.slug === "notion-business") return "other-tool-account";
+  if (product.slug === "suno-account" && /下载/.test(t)) return "other-product";
   return guardPriceAiTier(guardProductId(base, title), title);
 }
 
@@ -440,6 +461,91 @@ async function reconcilePriceAiPrimary(db) {
   return db("POST", "rpc/reconcile_priceai_primary", {});
 }
 
+// The same listing can appear under two storefront domains with different prices.
+function listingKey(url) {
+  const mirror = /^https?:\/\/(?:www\.)?16688\.(?:store|com\.cn)\/goods\/(G\d+)\/?$/i.exec(url);
+  return mirror ? "16688:" + mirror[1] : url;
+}
+
+function shopKey(offer) {
+  const title = String(offer.title || "").normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+  return offer.source_id && title ? JSON.stringify([offer.source_id, title]) : null;
+}
+
+export function buildPriceAiRows(snapshots, nowIso) {
+  const rows = [];
+  const skippedInvalid = {};
+  const seenLinks = new Set();
+  const seenShops = new Set();
+  const skip = (reason) => { skippedInvalid[reason] = (skippedInvalid[reason] || 0) + 1; };
+  // Process the newest feed first. Even a withdrawn listing must supersede its old copy.
+  for (const snapshot of snapshots) {
+    const meta = snapshot.meta || snapshot;
+    const generatedAt = meta.generated_at;
+    const supplemental = snapshot !== snapshots[0];
+    const expiresAt = new Date(Date.parse(supplemental ? generatedAt : nowIso) + SYNC_TTL_HOURS * 3600000).toISOString();
+    if (supplemental && (meta.stale || expiresAt <= nowIso)) continue;
+    const items = [];
+    for (const product of snapshot.products) {
+      const candidates = [...(product.top_offers || []), ...(product.presets || []).flatMap(q => q.top_offers || [])];
+      if (product.lowest_offer && !candidates.some(o => o.url === product.lowest_offer.url)) candidates.push(product.lowest_offer);
+      for (const offer of candidates) items.push({ product, offer });
+    }
+    const shared = sharedUrlSet(items.map(({ offer }) => ({ url: offer.url, key: offer.id, title: offer.title })));
+    const taken = new Set();
+    const shops = new Set();
+    for (const { product, offer } of items) {
+      const key = listingKey(offer.url);
+      const shop = shopKey(offer);
+      taken.add(key);
+      if (shop) shops.add(shop);
+      if (seenLinks.has(key) || (shop && seenShops.has(shop))) { skip("newer_snapshot"); continue; }
+      const price = Number(offer.price);
+      const mappedId = priceaiProductIdFor(product, offer.title);
+      const invalid = (shared.has(offer.url) && "shared_link") ||
+        (offer.currency && offer.currency !== "CNY" && "currency") ||
+        invalidReason({ url: offer.url, title: offer.title, price, productId: mappedId });
+      if (invalid) { skip(invalid); continue; }
+      const stockCount = Number.isFinite(Number(offer.stock_count)) && offer.stock_count != null ? Math.round(Number(offer.stock_count)) : null;
+      const verified = offer.verified_at || offer.last_seen_at || product.snapshot_generated_at || generatedAt;
+      const tier = priceAiProducts.find(p => p.id === mappedId);
+      const label = tier?.displayName || (mappedId === "chatgpt-misc" ? "ChatGPT 其他服务或短期权益" : product.name);
+      rows.push({ key, shop, row: offerRow({
+        id: "import-priceai-" + hash24(offer.url),
+        source: PRICEAI_SOURCE,
+        storeName: offer.source_store_name || offer.source_name || "PriceAI 渠道",
+        title: String(offer.title).slice(0, 500),
+        price,
+        status: isOutOfStock(["in_stock", "low_stock"].includes(offer.status), stockCount) ? "out_of_stock" : "in_stock",
+        url: offer.url,
+        tags: ["PriceAI", label, supplemental && "导入快照"].filter(Boolean),
+        stockCount,
+        productId: mappedId,
+        categorySlug: tier?.platform || aipriceCategorySlug(mappedId),
+        capturedAt: generatedAt,
+        sourceUpdatedAt: verified,
+        verifiedAt: verified,
+        expiresAt: meta.stale ? nowIso : expiresAt,
+        confidence: 0.6,
+      }) });
+    }
+    for (const key of taken) seenLinks.add(key);
+    for (const shop of shops) seenShops.add(shop);
+  }
+  // Within one snapshot prefer a live listing, then the lower price. Independent stores remain comparable.
+  const links = new Set();
+  const shops = new Set();
+  const unique = [];
+  rows.sort((a, b) => Number(a.row.status === "out_of_stock") - Number(b.row.status === "out_of_stock") || a.row.price - b.row.price);
+  for (const { key, shop, row } of rows) {
+    if (links.has(key) || (shop && shops.has(shop))) { skip("duplicate"); continue; }
+    links.add(key);
+    if (shop) shops.add(shop);
+    unique.push(row);
+  }
+  return { rows: unique, skippedInvalid };
+}
+
 /**
  * Sync PriceAI's official public Price Radar feed. Downloads the snapshot only when snapshot_id changes.
  * @param {{ supabaseUrl: string, serviceKey: string, fetchImpl?: typeof fetch, force?: boolean }} options
@@ -455,56 +561,38 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
     const [last] = await db("GET", "crawl_runs?source_id=eq." + PRICEAI_SOURCE.id + "&status=eq.success&select=details&order=started_at.desc&limit=1");
     const lastId = last && last.details && last.details.snapshot_id;
 
-    if (!force && lastId === latest.snapshot_id) {
+    const withExport = !latest.stale && latest.snapshot_id !== EXPORT.id &&
+      Date.now() < Date.parse(EXPORT.generatedAt) + SYNC_TTL_HOURS * 3600000;
+    // Never extend the expiry of supplementary quotes via the unchanged-feed shortcut.
+    if (!force && !withExport && !last?.details?.supplement && last?.details?.rules === SYNC_RULES && lastId === latest.snapshot_id) {
       // Same snapshot: keep rows visible for another TTL window unless PriceAI marks its feed stale.
       if (!latest.stale) {
         await db("PATCH", "raw_offers?source_id=eq." + PRICEAI_SOURCE.id + "&hidden=eq.false", { last_seen_at: nowIso, expires_at: expiresAt }, { Prefer: "return=minimal" });
       }
       const reconciled = await reconcilePriceAiPrimary(db);
-      const summary = { snapshot_id: latest.snapshot_id, reconciled, unchanged: true, stale: Boolean(latest.stale), added: 0, updated: 0, hidden: 0, durationMs: Date.now() - t0 };
+      const summary = { snapshot_id: latest.snapshot_id, rules: SYNC_RULES, reconciled, unchanged: true, stale: Boolean(latest.stale), added: 0, updated: 0, hidden: 0, durationMs: Date.now() - t0 };
       await finishRun(db, PRICEAI_SOURCE, startedAt, "success", summary, "PriceAI 快照未变化，已续期。");
       return { ...summary, subrequests: db.calls() + 1 };
     }
 
     const snapshot = await fetchJson(fetchImpl, latest.snapshot_url);
-    const generatedAt = snapshot.generated_at || latest.generated_at || nowIso;
-    const byUrl = new Map();
-    const skippedInvalid = {};
-    for (const product of snapshot.products || []) {
-      // Default Top 5 plus the Top 5 of every published preset (tag ranking), deduplicated by URL.
-      const candidates = [...(product.top_offers || []), ...(product.presets || []).flatMap((q) => q.top_offers || [])];
-      for (const offer of candidates) {
-        const price = Number(offer.price);
-        const mappedId = priceaiProductIdFor(product, offer.title);
-        const invalid = invalidReason({ url: offer.url, title: offer.title, price, productId: mappedId });
-        if (invalid) { skippedInvalid[invalid] = (skippedInvalid[invalid] || 0) + 1; continue; }
-        const stockCount = Number.isFinite(Number(offer.stock_count)) && offer.stock_count !== null ? Math.round(Number(offer.stock_count)) : null;
-        if (byUrl.has(offer.url)) continue;
-        const verified = offer.verified_at || offer.last_seen_at || product.snapshot_generated_at || generatedAt;
-        byUrl.set(offer.url, offerRow({
-          id: "import-priceai-" + hash24(offer.url),
-          source: PRICEAI_SOURCE,
-          storeName: offer.source_store_name || offer.source_name || "PriceAI 渠道",
-          title: String(offer.title || "").slice(0, 500),
-          price,
-          status: isOutOfStock(offer.status !== "out_of_stock", stockCount) ? "out_of_stock" : "in_stock",
-          url: offer.url,
-          tags: ["PriceAI Top5", product.name].filter(Boolean),
-          stockCount,
-          productId: mappedId,
-          categorySlug: mappedId === "phone-verification" ? "接码" : (product.platform || "其他"),
-          capturedAt: nowIso,
-          sourceUpdatedAt: verified,
-          verifiedAt: verified,
-          expiresAt: latest.stale ? nowIso : expiresAt,
-          confidence: 0.6,
-        }));
+    if (snapshot.snapshot_id !== latest.snapshot_id || !snapshot.products?.length) throw new Error("Invalid PriceAI feed");
+    const snapshots = [{ ...snapshot, stale: latest.stale }];
+    if (withExport) {
+      const archive = await fetchJson(fetchImpl, "https://data.priceai.cc/v1/snapshots/" + EXPORT.id + ".json");
+      const digest = createHash("sha256").update(JSON.stringify(archive.products)).digest("hex");
+      if (archive.snapshot_id !== EXPORT.id || archive.generated_at !== EXPORT.generatedAt || digest !== EXPORT.productsSha256) {
+        throw new Error("PriceAI archive does not match the supplied export");
       }
+      snapshots.push(archive);
     }
-
+    const { rows, skippedInvalid } = buildPriceAiRows(snapshots, nowIso);
+    if (!rows.length) throw new Error("Refusing to replace PriceAI with an empty snapshot");
+    const tiers = priceAiProducts.map(({ id, displayName, productType, ...rest }) =>
+      ({ ...rest, id, slug: id, display_name: displayName, product_type: productType, is_active: true }));
+    await db("POST", "canonical_products?on_conflict=id", tiers, { Prefer: "resolution=ignore-duplicates,return=minimal" });
     const existing = await listSourceRows(db, PRICEAI_SOURCE.id, "id,hidden");
     const existingIds = new Set(existing.map((r) => r.id));
-    const rows = [...byUrl.values()];
     const seen = new Set(rows.map((r) => r.id));
     await upsertRows(db, rows);
     const toHide = existing.filter((r) => !r.hidden && !seen.has(r.id)).map((r) => r.id);
@@ -513,6 +601,9 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
     const reconciled = await reconcilePriceAiPrimary(db);
     const summary = {
       snapshot_id: latest.snapshot_id,
+      rules: SYNC_RULES,
+      supplement: withExport ? EXPORT.id : null,
+      supplemented: rows.filter(row => row.tags.includes("导入快照")).length,
       reconciled,
       unchanged: false,
       stale: Boolean(latest.stale),
@@ -524,7 +615,7 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
       durationMs: Date.now() - t0,
     };
     await finishRun(db, PRICEAI_SOURCE, startedAt, "success", summary, "PriceAI 同步 " + rows.length + " 条。");
-    return { ...summary, subrequests: db.calls() + 2 };
+    return { ...summary, subrequests: db.calls() + 1 + snapshots.length };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     try { await finishRun(db, PRICEAI_SOURCE, startedAt, "failed", { durationMs: Date.now() - t0 }, message.slice(0, 500)); } catch {}
