@@ -1,4 +1,5 @@
 import "server-only";
+import { priceAiIds } from "../../scripts/lib/priceai-products.mjs";
 
 import { listSubmissions, mapSourceRow } from "./admin";
 import {
@@ -625,7 +626,12 @@ function mapRawOffer(row: Record<string, unknown>): RawOffer {
   };
 }
 
+// Historical database labels describe a combined account/recharge bucket.
+const splitTiers = new Set(["chatgpt-plus", "chatgpt-pro-5x", "chatgpt-pro-20x", "chatgpt-pro-500",
+  "claude-pro-month", "claude-max-5x", "claude-max-20x", "gemini-pro-year", "gemini-ultra", "super-grok", "phone-verification"]);
+
 function mapCanonicalProduct(row: Record<string, unknown>): CanonicalProduct {
+  if (splitTiers.has(String(row.id))) return getCanonicalProduct(String(row.id));
   return {
     id: String(row.id),
     slug: String(row.slug || row.id),
@@ -656,4 +662,20 @@ function mapCrawlRun(row: Record<string, unknown>): CrawlRun {
         ? (row.details as Record<string, unknown>)
         : null,
   };
+}
+
+// Upstream inventory counts refer to the entire PriceAI listing, not our filtered subset.
+export async function getPriceAiCoverage(productId: string) {
+  const supabase = getSupabaseServerClient();
+  if (!supabase) return null;
+  const { data } = await supabase.from("crawl_runs")
+    .select("details").eq("source_id", "priceai-cc-snapshot").eq("status", "success")
+    .order("started_at", { ascending: false }).limit(1).maybeSingle();
+  const details = data?.details;
+  if (!details?.coverage || details.stale || !(Date.parse(details.generatedAt) > Date.now() - 2 * 3600000)) return null;
+  const slug = Object.keys(details.coverage).find(key => (priceAiIds[key] || key) === productId);
+  if (!slug || !/^[a-z0-9-]+$/.test(slug)) return null;
+  const { available, total } = details.coverage[slug];
+  if (!Number.isInteger(available) || !Number.isInteger(total) || total < available || available < 0) return null;
+  return { slug, available: Number(available), total: Number(total), generatedAt: String(details.generatedAt) };
 }

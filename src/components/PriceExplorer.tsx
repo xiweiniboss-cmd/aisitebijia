@@ -86,7 +86,7 @@ export function PriceExplorer({ data }: { data: ExplorerData }) {
     });
 
     function compare(a: ExplorerProductSummary, b: ExplorerProductSummary) {
-      if (sort === "channels") return b.offerCount - a.offerCount;
+      if (sort === "channels") return (b.offerCount + b.outOfStockCount) - (a.offerCount + a.outOfStockCount);
       if (sort === "updated") return (b.latestSeenAt || "").localeCompare(a.latestSeenAt || "");
       if (sort === "price") {
         return (a.lowestPrice ?? Number.MAX_SAFE_INTEGER) - (b.lowestPrice ?? Number.MAX_SAFE_INTEGER);
@@ -208,7 +208,7 @@ export function PriceExplorer({ data }: { data: ExplorerData }) {
                   <option value="available_price">{query.trim() && !showingOffers ? "相关度优先" : "有货优先"}</option>
                   <option value="price">价格升序</option>
                   <option value="updated">最近更新</option>
-                  <option value="channels">{showingOffers ? "渠道名称" : "渠道数量"}</option>
+                  <option value="channels">{showingOffers ? "渠道名称" : "报价数量"}</option>
                 </select>
                 <ChevronDown size={14} />
               </label>
@@ -427,7 +427,7 @@ function Listing({ product, href }: { product: ExplorerProductSummary; href: str
       <div className="listing-counts">
         <span>有货 <b>{number(product.inStockCount)}</b></span>
         <span>缺货 <b>{number(product.outOfStockCount)}</b></span>
-        <span>渠道 <b>{number(product.offerCount)}</b></span>
+        <span>报价 <b>{number(product.offerCount + product.outOfStockCount)}</b></span>
       </div>
       {offer && (
         <div className="listing-source">
@@ -444,7 +444,7 @@ function ProductTable({ products, hrefFor }: { products: ExplorerProductSummary[
   return (
     <div className="catalog-table" role="region" aria-label="商品报价表，可横向滚动" tabIndex={0}>
       <table>
-        <thead><tr>{["标准商品", "平台", "类型", "最低价", "库存", "渠道", "最低渠道", "最近更新", "操作"].map((key) => <th scope="col" key={key}>{key}</th>)}</tr></thead>
+        <thead><tr>{["标准商品", "平台", "类型", "最低价", "库存", "报价数", "最低渠道", "最近更新", "操作"].map((key) => <th scope="col" key={key}>{key}</th>)}</tr></thead>
         <tbody>{products.map((product) => {
           const offer = product.lowestOffer;
           const href = hrefFor(product.slug);
@@ -455,7 +455,7 @@ function ProductTable({ products, hrefFor }: { products: ExplorerProductSummary[
               <td>{productTypeLabel(product.productType)}</td>
               <td><strong>{formatCurrency(product.lowestPrice, offer?.currency)}</strong><Stock available={product.inStockCount > 0} /></td>
               <td>有货 {product.inStockCount}<small>缺货 {product.outOfStockCount}</small></td>
-              <td>{product.offerCount}</td>
+              <td>{product.offerCount + product.outOfStockCount}</td>
               <td>{offer ? sourceLabel(offer) : "未记录"}<small>{offer?.sourceTitle || "暂无原始商品名"}</small></td>
               <td><RelativeTime value={product.latestSeenAt} /></td>
               <td><ProductLink href={href} label={`查看${product.displayName}报价`}>查看 <ArrowUpRight size={15} /></ProductLink></td>

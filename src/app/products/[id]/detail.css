@@ -378,3 +378,18 @@
 .oos-section[open] > summary { border-bottom: 1px solid var(--line); color: white }
 .oos-section > .quote-limit { margin: 12px 20px }
 .oos-section .offer-table { border: 0; border-radius: 0; box-shadow: none }
+
+.source-coverage {
+  margin-top: 16px;
+  padding: 15px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #101b28;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.source-coverage > div { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px }
+.source-coverage a { color: var(--accent); font-weight: 700 }
+.source-coverage a:hover { text-decoration: underline }
+.source-coverage time, .source-coverage p { color: var(--muted) }
+.source-coverage p { margin-top: 5px }

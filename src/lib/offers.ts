@@ -8,6 +8,7 @@ export const platformOptions = [
   "Grok",
   "API/CDK",
   "邮箱",
+  "接码",
   "其他",
 ] as const;
 
@@ -19,6 +20,8 @@ export const productTypeOptions = [
   "接码/验证",
   "虚拟卡",
   "工具账号",
+  "辅助服务",
+  "礼品卡",
   "其他",
 ] as const;
 

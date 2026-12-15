@@ -15,11 +15,11 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "chatgpt-plus",
-    displayName: "ChatGPT Plus",
+    displayName: "ChatGPT Plus 正价代充",
     platform: "ChatGPT",
     productType: "订阅/会员",
     spec: "Plus",
-    summary: "ChatGPT Plus 月卡、成品号、直充、代充、卡密、CDK 或自助开通。",
+    summary: "个人账号正价月付充值或自助卡密。半价优惠、试用成品号和年付分开计价。",
     aliases: [
       "gpt plus",
       "增强版",
@@ -47,7 +47,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "chatgpt-pro-5x",
-    displayName: "ChatGPT Pro 5x",
+    displayName: "ChatGPT Pro 100刀档 代充",
     platform: "ChatGPT",
     productType: "订阅/会员",
     spec: "Pro / 5x",
@@ -56,7 +56,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "chatgpt-pro-20x",
-    displayName: "ChatGPT Pro 20x",
+    displayName: "ChatGPT Pro 200刀档 代充",
     platform: "ChatGPT",
     productType: "订阅/会员",
     spec: "Pro / 20x",
@@ -65,11 +65,11 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "chatgpt-pro-500",
-    displayName: "ChatGPT Pro 500刀档",
+    displayName: "ChatGPT Pro 500刀档 代充",
     platform: "ChatGPT",
     productType: "订阅/会员",
     spec: "Pro / 500 刀 · Pro Max",
-    summary: "ChatGPT Pro 500 刀档代充、卡密或成品号。",
+    summary: "ChatGPT Pro 500 刀档个人账号代充或卡密。",
     aliases: ["pro 500", "专业版", "500刀", "pro max"],
   },
   {
@@ -110,7 +110,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "claude-pro-month",
-    displayName: "Claude Pro",
+    displayName: "Claude Pro 代充",
     platform: "Claude",
     productType: "订阅/会员",
     spec: "Pro",
@@ -119,20 +119,20 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "claude-max-5x",
-    displayName: "Claude Max 5x",
+    displayName: "Claude Max 5x 代充",
     platform: "Claude",
     productType: "订阅/会员",
     spec: "Max / 5x",
-    summary: "Claude Max 5x 官方套餐、账号或代开。",
+    summary: "Claude Max 5x 个人账号充值或代开。",
     aliases: ["claude max x5", "克劳德", "旗舰版", "max 5x"],
   },
   {
     id: "claude-max-20x",
-    displayName: "Claude Max 20x",
+    displayName: "Claude Max 20x 代充",
     platform: "Claude",
     productType: "订阅/会员",
     spec: "Max / 20x",
-    summary: "Claude Max 20x 官方套餐、账号或代开。",
+    summary: "Claude Max 20x 个人账号充值或代开。",
     aliases: ["claude max x20", "克劳德", "旗舰版", "max 20x"],
   },
   {
@@ -146,16 +146,16 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "gemini-pro-year",
-    displayName: "Gemini Pro",
+    displayName: "Gemini Pro 成品号",
     platform: "Gemini",
-    productType: "订阅/会员",
+    productType: "成品账号",
     spec: "Pro",
-    summary: "Gemini Pro 年卡、成品号、CDK、优惠链接或自助充值。",
+    summary: "已开通 Gemini Pro 的成品账号，购买前请核对订阅期限及可用功能。",
     aliases: ["gemini pro", "双子座", "专业版", "gemini 一年", "gemini 12个月", "gemini cdk"],
   },
   {
     id: "gemini-ultra",
-    displayName: "Google AI Ultra / Gemini Ultra",
+    displayName: "Google AI Ultra 20x",
     platform: "Gemini",
     productType: "订阅/会员",
     spec: "Ultra",
@@ -164,7 +164,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "super-grok",
-    displayName: "Super Grok",
+    displayName: "Grok Super",
     platform: "Grok",
     productType: "订阅/会员",
     spec: "Super",
@@ -227,8 +227,8 @@ export const canonicalCatalog: CanonicalProduct[] = [
   },
   {
     id: "phone-verification",
-    displayName: "接码 / 验证服务",
-    platform: "其他",
+    displayName: "通用接码",
+    platform: "接码",
     productType: "接码/验证",
     spec: "短信 / 手机号验证",
     summary: "手机接码、短信验证码、一次性验证、注册辅助验证等服务。",
@@ -271,6 +271,11 @@ export function resolveOfferProduct(
 ): CanonicalProduct {
   const mappedId = offer.canonicalProductId ? legacyCanonicalIdMap[offer.canonicalProductId] || offer.canonicalProductId : null;
 
+  // Reviewed PriceAI rows already went through the source-specific tier and title guards.
+  // A second keyword pass would merge e.g. Pro accounts back into recharge offers.
+  if (mappedId && offer.sourceId === "priceai-cc-snapshot" && offer.tags?.includes("PriceAI 分档")) {
+    return getCanonicalProduct(mappedId);
+  }
   const override = titleProductOverride(offer.sourceTitle, mappedId || "");
   if (override) return getCanonicalProduct(override);
   // Imports have authoritative source tiers unless a narrow title rule contradicts them.
@@ -289,6 +294,18 @@ export function resolveOfferProduct(
 // must win over the stored tier, including when reading an old snapshot.
 function titleProductOverride(title: string, productId: string) {
   const t = String(title || "").toLowerCase().replace(/×/g, "x").replace(/\s+/g, " ").trim();
+  if (/gpt/.test(t) && /plus/.test(t) && /充值|代充|直充/.test(t)) {
+    if (/半价|折扣/.test(t)) return "chatgpt-plus-discount";
+    if (/年付|年卡|12个?月/.test(t)) return "chatgpt-plus-year";
+  }
+  if (/codex/.test(t) && /点数|额度点/.test(t) && /充值/.test(t)) return "chatgpt-codex-credits";
+  if (/grok/.test(t) && /三合一/.test(t)) {
+    if (/premium/.test(t)) return "grok-premium";
+    if (/ultra/.test(t)) return "grok-ultra";
+    if (/super/.test(t)) return "super-grok";
+    if (/plus/.test(t)) return "grok-plus";
+  }
+  if (/claude/.test(t) && /kyc.*认证/.test(t) && !/成品|代充/.test(t)) return "claude-kyc-verification";
   if (/office\s*365/.test(t)) return "other-product";
   if (/notion/.test(t)) return "other-tool-account";
   if (/专用/.test(t) && /邮箱|gmail|hotmail|outlook/.test(t)) return "email-account";
@@ -321,6 +338,8 @@ function titleProductOverride(title: string, productId: string) {
     if ((plusLink || proBundle) && !/随机包|试用|不带\s*pro|资格普号/.test(offer)) return null;
     // Exclude negated card requirements, e.g. 无需绑卡 and 免绑卡.
     if (/随机包|试用|绑卡|不带\s*pro|资格普号/.test(offer.replace(/(?:无需|不需(?:要)?|不用|免)\s*绑卡/g, ""))) return "other-product";
+    if (/ultra/.test(t) && /(?:^|[^.\d])5\s*x/.test(t) && !/20\s*x/.test(t)) return "gemini-ultra-5x";
+    if (/pro/.test(t) && /充值|代充|直充|卡密/.test(t) && !/ultra|成品/.test(t)) return "gemini-pro-recharge";
     if (productId === "gemini-ultra-5x" && !/20\s*x/.test(t)) return null;
     if (/ultra|ulrta/.test(t)) return "gemini-ultra";
     if (/pro(?![a-z])/.test(t)) return "gemini-pro-year";
@@ -334,6 +353,7 @@ function titleProductOverride(title: string, productId: string) {
   if (productId === "chatgpt-misc" && /独享\s*[1-7]\s*天|剩余\s*\d+|\d+号到期|速刷/.test(t)) return null;
   if (gpt || /^(?:pro\s*500(?!\d)|500\s*刀$)/.test(t)) {
     if (/pro\s*500(?!\d)|\$\s*500(?!\d)|(?:^|\D)500\s*刀/.test(t)) return "chatgpt-pro-500";
+    if (/gpt/.test(t) && /50x\s*pro|pro\s*50x/.test(t)) return "chatgpt-pro-500";
     // Do not read "10x 25号" as x25, or "25x" as a 5x subscription.
     if (/(?:^|\D)(?:25|50)\s*x|(?:^|\D)x\s*(?:25|50)(?!\d|号|日)/.test(t)) return "chatgpt-pro-unspecified";
     if (/gpt[\s-]*go(?![a-z])/.test(t)) return "chatgpt-go";

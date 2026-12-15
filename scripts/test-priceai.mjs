@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { invalidReason } from "./lib/offer-rules.mjs";
-import { buildPriceAiRows, hash24, syncPriceAi } from "./lib/price-sync.mjs";
+import { buildPriceAiRows, hash24, syncPriceAi, PRICEAI_SLUG_MAP } from "./lib/price-sync.mjs";
 
 const now = "2026-12-15T15:00:00.000Z";
 const offer = { id: "1", url: "https://shop.example/p/1", source_id: "shop", price: 90, status: "in_stock", title: "Plus 月卡" };
@@ -25,6 +25,20 @@ assert.equal(clean(feed([{ ...offer, title: "暂停下单" }]), feed([offer])).l
 assert.equal(clean(feed([offer]), feed([independent], "chatgpt-plus", "2026-12-15T08:30:00Z")).length, 1);
 assert.equal(clean(feed([{ ...offer, title: "Claude Max premium team 额度6.25" }], "x-twitter-premium"))[0].canonical_product_id, "claude-team-premium");
 assert.equal(clean(feed([{ ...offer, title: "pro 10x 智利区 CDK" }], "chatgpt-pro-20x-account"))[0].canonical_product_id, "chatgpt-pro-10x");
+// Never pool a pre-made account with a recharge or a temporary promotional price.
+for (const base of ["chatgpt-pro-5x", "chatgpt-pro-20x", "chatgpt-pro-500", "claude-pro-month", "claude-max-5x", "claude-max-20x"]) {
+  assert.notEqual(PRICEAI_SLUG_MAP[base], PRICEAI_SLUG_MAP[base + "-account"]);
+}
+assert.equal(clean(feed([{ ...offer, title: "GPT Plus 半价优惠代充" }]))[0].canonical_product_id, "chatgpt-plus-discount");
+assert.equal(clean(feed([{ ...offer, title: "GPT Plus 充值12个月" }]))[0].canonical_product_id, "chatgpt-plus-year");
+assert.notEqual(PRICEAI_SLUG_MAP["gemini-pro-year"], PRICEAI_SLUG_MAP["gemini-pro-recharge"]);
+const corrected = feed([{ ...offer, url: "https://www.16688.com.cn/goods/G123" }]);
+corrected.products[0].lowest_offer = { ...offer, url: "https://www.16688.store/goods/G123", price: 95 };
+assert.deepEqual(clean(corrected).map(r => r.price), [95]);
+corrected.products[0].in_stock_count = 0;
+assert.equal(clean(corrected)[0].status, "out_of_stock");
+assert.equal(clean(feed([{ ...offer, price: 0.01 }], "cursor-account")).length, 0);
+assert.equal(clean(feed([{ ...offer, price: 0.85 }], "chatgpt-plus-recharge")).length, 0);
 // Reconciliation must not hide a fresh listing because of an expired mirror.
 const writes = [];
 const latest = { snapshot_id: "20261215144127-64521a254a4e", snapshot_url: "https://fixture.invalid/latest" };
@@ -48,7 +62,7 @@ assert.equal(filters.get("id"), 'in.("import-aiprice-' + hash24(offer.url) + '")
 
 if (process.argv[2]) {
   const archive = JSON.parse(readFileSync(process.argv[2], "utf8"));
-  const { rows, skippedInvalid } = buildPriceAiRows([archive], archive.meta.generated_at);
+  const { rows, skippedInvalid } = buildPriceAiRows([archive], (archive.meta || archive).generated_at);
   assert.equal(new Set(rows.map(row => row.id)).size, rows.length);
   assert.ok(rows.every(row => row.price > 0.01));
   console.log({ unique: rows.length, outOfStock: rows.filter(r => r.status === "out_of_stock").length, skippedInvalid });

@@ -12,8 +12,8 @@ export default defineConfig({
       runWorkerFirst: ["/*", "!/_next/static/*", "!/*/_next/static/*"],
     },
     // Was vercel.json "crons": /api/cron/collect-prices at 02:00 UTC daily
-    // plus hourly PriceAI snapshot sync (/api/cron/sync-prices)
-    triggers: [triggers.scheduled({ schedule: "0 2 * * *" }), triggers.scheduled({ schedule: "17 * * * *" })],
+    // plus 10-minute PriceAI snapshot sync (/api/cron/sync-prices)
+    triggers: [triggers.scheduled({ schedule: "0 2 * * *" }), triggers.scheduled({ schedule: "*/10 * * * *" })],
     env: {
       ASSETS: bindings.assets(),
       // Shared with the parse sites (live chat + rate counters). Schema lives in

@@ -8,7 +8,7 @@ import { notFound } from "next/navigation";
 import { BrandIcon } from "@/components/BrandIcon";
 import { ProductDetailHeader } from "@/components/ProductDetailHeader";
 import { ProductOffersPanel, ProductStaleNotice } from "@/components/ProductOffersPanel";
-import { getPublicProductSummary } from "@/lib/data";
+import { getPublicProductSummary, getPriceAiCoverage } from "@/lib/data";
 import { formatCurrency, formatRelativeTime } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +29,7 @@ export default async function ProductDetail({ params }: DetailProps) {
   if (!summary) return <main role="alert">报价数据暂时无法加载，请稍后刷新</main>;
   const { product } = summary;
   if (!product) notFound();
+  const source = await getPriceAiCoverage(product.id);
 
   return (
     <main className="product-detail">
@@ -64,8 +65,20 @@ export default async function ProductDetail({ params }: DetailProps) {
             <Metric icon={Tags} label="有货最低价" value={formatCurrency(product.lowestPrice, product.lowestOffer?.currency)} />
             <Metric icon={BadgeCheck} label="有货" value={product.inStockCount} />
             <Metric icon={CircleOff} label="缺货" value={product.outOfStockCount} />
-            <Metric icon={Store} label="渠道" value={product.offerCount} />
+            <Metric icon={Store} label="本站报价" value={product.offerCount + product.outOfStockCount} />
           </dl>
+          {source && (
+            <aside className="source-coverage" aria-label="PriceAI 数据范围">
+              <div>
+                <a href={`https://priceai.cc/products/${source.slug}`} target="_blank" rel="noopener noreferrer">
+                  PriceAI 同档报价 ↗
+                </a>
+                <span>共 {source.total.toLocaleString("zh-CN")} 条 · 有货 {source.available.toLocaleString("zh-CN")} 条</span>
+                <time dateTime={source.generatedAt}>{formatRelativeTime(source.generatedAt)}</time>
+              </div>
+              <p>本站合并自采渠道和 PriceAI 公开的前 5 条推荐及最低报价，去重后按有货价格排序。PriceAI 首页的卡网质保价仅统计写明至少 15 天质保的报价。</p>
+            </aside>
+          )}
         </ProductOffersPanel>
 
         <p className="detail-note">
