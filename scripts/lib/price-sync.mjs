@@ -8,7 +8,7 @@ const USER_AGENT = "aisitebijia-price-sync/1.0 (+https://aisitebijia.xiweiniboss
 // Rows expire this long after the last successful sync. 6h tolerates a missed hourly run (the box loop sleeps sometimes);
 // anything older is "stale" and is neither listed nor counted.
 const SYNC_TTL_HOURS = 6;
-const SYNC_RULES = "20261215.1";
+const SYNC_RULES = "20261215.2";
 
 // Reproduce the supplied export from the immutable public mirror. Only the digest and
 // snapshot metadata are committed. Missing listings retain the original expiry.
@@ -449,6 +449,19 @@ async function finishRun(db, source, startedAt, status, summary, message) {
 }
 
 
+// The existing reconciliation RPC checks hidden but not expiry when matching URLs.
+// Retire only expired mirrors of this batch. The next AI价网 sync upserts any returning
+// listing because hidden is one of its change-detection fields.
+async function retireExpiredMirrors(db, rows, nowIso) {
+  const ids = rows.map(row => "import-aiprice-" + hash24(row.url));
+  for (const batch of chunk(ids, 80)) {
+    const filter = "raw_offers?source_id=eq." + AIPRICE_SOURCE.id +
+      "&hidden=eq.false&expires_at=lte." + encodeURIComponent(nowIso) +
+      "&id=in." + encodeURIComponent(quoteIn(batch));
+    await db("PATCH", filter, { hidden: true, hidden_reason: "expired", updated_at: nowIso }, { Prefer: "return=minimal" });
+  }
+}
+
 // ---- PriceAI primary, AI价网 fills the gaps -------------------------------------------------------------
 // A site product is "covered" by PriceAI when PriceAI currently has >= 1 visible, unexpired, valid, IN-STOCK offer
 // mapped to it. Catch-all buckets are never covered: PriceAI's Top 5 there is a mix of unrelated products, so
@@ -597,6 +610,7 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
     await upsertRows(db, rows);
     const toHide = existing.filter((r) => !r.hidden && !seen.has(r.id)).map((r) => r.id);
     await hideRows(db, toHide, nowIso);
+    if (!latest.stale) await retireExpiredMirrors(db, rows, nowIso);
 
     const reconciled = await reconcilePriceAiPrimary(db);
     const summary = {
