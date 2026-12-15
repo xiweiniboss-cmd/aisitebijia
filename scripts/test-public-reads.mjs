@@ -30,11 +30,12 @@ const rows = Array.from({ length: 2001 }, (_, i) => ({
 // must also suppress an older imported price. Both raw records remain available to admin.
 const later = "2026-12-15T13:00:00Z";
 const earlier = "2026-12-15T01:00:00Z";
-Object.assign(rows[0], { source_id: "priceai-cc-snapshot", url: "https://aisou.pro/item/86", verified_at: later });
+Object.assign(rows[0], { source_id: "priceai-cc-snapshot", url: "https://aisou.pro/item/86", captured_at: later, verified_at: later });
 Object.assign(rows[999], { source_id: "aisou-pro", url: "https://aisou.pro/?commodity=45", verified_at: later });
 rows.push(
   { ...rows[0], id: "2001", source_id: "aisou-pro", price: 2, url: "https://aisou.pro/?commodity=86", verified_at: earlier },
   { ...rows[0], id: "2002", price: 3, url: "https://aisou.pro/item/45", verified_at: earlier },
+  { ...rows[0], id: "2003", price: 2, url: "https://example.org/withdrawn", captured_at: earlier },
 );
 const cursors = [];
 const requests = [];
@@ -47,11 +48,13 @@ globalThis.fetch = async (url) => {
     assert.ok(filters.some(f => f.startsWith("(expires_at.is.null,expires_at.gt.")));
     assert.ok(filters.some(f => f.includes("source_title.imatch.")));
     assert.ok(filters.some(f => f.includes("url.ilike.*aisou.pro/*")));
+    assert.ok(filters.some(f => f.includes("source_id.eq.priceai-cc-snapshot")));
     const cursor = params.get("id");
     cursors.push(cursor);
     assert.ok(cursors.length <= 6, "unexpected repeat scan");
     return Response.json(rows.filter(row => !cursor || row.id > cursor.slice(3)).slice(0, Number(params.get("limit"))));
   }
+  if (pathname.endsWith("/raw_offers")) assert.equal(params.get("source_id"), "in.(aiprice-club-snapshot)");
   return Response.json([]);
 };
 

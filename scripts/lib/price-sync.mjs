@@ -8,7 +8,7 @@ const USER_AGENT = "aisitebijia-price-sync/1.0 (+https://aisitebijia.xiweiniboss
 // Rows expire this long after the last successful sync. 6h tolerates a missed hourly run (the box loop sleeps sometimes);
 // anything older is "stale" and is neither listed nor counted.
 const SYNC_TTL_HOURS = 6;
-const SYNC_RULES = "20261215.3";
+const SYNC_RULES = "20261215.4";
 
 export const AIPRICE_SOURCE = {
   id: "aiprice-club-snapshot",
@@ -563,11 +563,14 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
     const tiers = priceAiProducts.map(({ id, displayName, productType, ...rest }) =>
       ({ ...rest, id, slug: id, display_name: displayName, product_type: productType, is_active: true }));
     await db("POST", "canonical_products?on_conflict=id", tiers, { Prefer: "resolution=ignore-duplicates,return=minimal" });
-    const existing = await listSourceRows(db, PRICEAI_SOURCE.id, "id,hidden");
+    const existing = await listSourceRows(db, PRICEAI_SOURCE.id, "id,hidden,hidden_reason");
     const existingIds = new Set(existing.map((r) => r.id));
     const seen = new Set(rows.map((r) => r.id));
     await upsertRows(db, rows);
-    const toHide = existing.filter((r) => !r.hidden && !seen.has(r.id)).map((r) => r.id);
+    // A hidden mirror can be restored by the reconciliation RPC. Retire it too
+    // when the underlying PriceAI listing has already left the current feed.
+    const toHide = existing.filter((r) => (!r.hidden || r.hidden_reason === "duplicate:aiprice") &&
+      !seen.has(r.id)).map((r) => r.id);
     await hideRows(db, toHide, nowIso);
     if (!latest.stale) await retireExpiredMirrors(db, rows, nowIso);
 

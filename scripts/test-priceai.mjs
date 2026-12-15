@@ -47,11 +47,22 @@ await syncPriceAi({
   fetchImpl: async (url, options) => {
     if (url.endsWith("latest.json")) return Response.json(latest);
     if (url === latest.snapshot_url) return Response.json({ ...latest, ...feed([offer]) });
+    if (options.method === "GET" && url.includes("raw_offers?")) {
+      assert.match(url, /hidden_reason/);
+      return Response.json([
+        { id: "removed", hidden: true, hidden_reason: "duplicate:aiprice" },
+        { id: "manual", hidden: true, hidden_reason: "manual" },
+        { id: "import-priceai-" + hash24(offer.url), hidden: true, hidden_reason: "duplicate:aiprice" },
+      ]);
+    }
     if (options.method === "GET") return Response.json([]);
     writes.push({ url: new URL(url), body: JSON.parse(options.body) });
     return Response.json({});
   },
 });
+const gone = writes.findIndex(w => w.body.hidden_reason === "gone");
+assert.ok(gone >= 0 && gone < writes.findIndex(w => w.url.pathname.endsWith("/reconcile_priceai_primary")));
+assert.equal(writes[gone].url.searchParams.get("id"), 'in.("removed")');
 const retired = writes.findIndex(w => w.body.hidden_reason === "expired");
 assert.ok(retired >= 0 && retired < writes.findIndex(w => w.url.pathname.endsWith("/reconcile_priceai_primary")));
 const filters = writes[retired].url.searchParams;

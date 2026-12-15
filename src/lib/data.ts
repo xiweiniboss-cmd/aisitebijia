@@ -29,6 +29,11 @@ const SUPABASE_PAGE_SIZE = 1000;
 // Snapshot imports hold tens of thousands of rows; cap how many one request returns.
 const IMPORTED_PRODUCT_OFFER_LIMIT = 500;
 
+// Read the small public Top 5 feed in a single scan. Only the much larger
+// AI价网 archive needs bulk RPC counts and separate per-product queries.
+const priceAiSource = "priceai-cc-snapshot";
+const bulkSources = IMPORT_SOURCE_IDS.filter(id => id !== priceAiSource);
+
 // Split imports into two disjoint sets BEFORE any product filter or limit.
 // Fetch possible overrides with collected rows, and leave the bulk in Postgres.
 // This is only a coarse PostgREST prefilter. catalog.ts decides the actual tier.
@@ -41,6 +46,7 @@ const reviewTitle = [
 // Aisou's direct collector and PriceAI link to the same items via different URL formats.
 const aisouPattern = "*aisou.pro/*";
 const reviewFilter = [
+  `source_id.eq.${priceAiSource}`,
   `url.ilike.${aisouPattern}`,
   `source_title.imatch.${reviewTitle}`,
   "and(canonical_product_id.in.(gemini-plus,gemini-ultra),source_title.imatch.pro)",
@@ -51,7 +57,7 @@ function remainingImports(count?: "exact") {
   return getSupabaseServerClient()!
     .from("raw_offers")
     .select("*", { count })
-    .in("source_id", IMPORT_SOURCE_IDS)
+    .in("source_id", bulkSources)
     .eq("hidden", false)
     .not("url", "ilike", aisouPattern)
     .not("source_title", "imatch", reviewTitle)
@@ -143,7 +149,16 @@ function mergeStorefrontLinks(offers: RawOffer[]) {
   const result: RawOffer[] = [];
   const items = new Map<string, RawOffer>();
   const time = (offer: RawOffer) => Date.parse(offerTimestamp(offer) || "") || 0;
+  // One feed is upserted at once, but hiding withdrawn links takes a separate
+  // transaction. Never display old and new generations together during a sync.
+  let generation = 0;
   for (const offer of offers) {
+    if (offer.sourceId === priceAiSource && offer.capturedAt) {
+      generation = Math.max(generation, Date.parse(offer.capturedAt) || 0);
+    }
+  }
+  for (const offer of offers) {
+    if (offer.sourceId === priceAiSource && generation && Date.parse(offer.capturedAt || "") !== generation) continue;
     const item = /^https?:\/\/(?:www\.)?aisou\.pro\/(?:item\/|\?commodity=)(\d+)\/?(?:[?#&].*)?$/i.exec(offer.url)?.[1];
     if (!item) {
       result.push(offer);
@@ -152,7 +167,7 @@ function mergeStorefrontLinks(offers: RawOffer[]) {
     if (!isAvailable(offer) && !isOutOfStockListing(offer)) continue;
     const previous = items.get(item);
     if (!previous || time(offer) > time(previous) ||
-      (time(offer) === time(previous) && offer.sourceId === "priceai-cc-snapshot")) {
+      (time(offer) === time(previous) && offer.sourceId === priceAiSource)) {
       items.set(item, offer);
     }
   }
@@ -208,7 +223,7 @@ async function listImportedProductStats(): Promise<ImportedProductStat[]> {
   if (!supabase) return [];
 
   const { data, error } = await supabase.rpc("imported_product_stats", {
-    p_source_ids: IMPORT_SOURCE_IDS,
+    p_source_ids: bulkSources,
   });
 
   if (error) throw error;
@@ -231,7 +246,7 @@ async function listImportedProductStats(): Promise<ImportedProductStat[]> {
 async function subtractReviewedImports(stats: ImportedProductStat[], offers: RawOffer[]) {
   const byId = new Map(stats.map((stat) => [stat.productId, stat]));
   for (const offer of offers) {
-    if (!isImportedSourceId(offer.sourceId)) continue;
+    if (!offer.sourceId || !bulkSources.includes(offer.sourceId)) continue;
     const stat = byId.get(offer.canonicalProductId || "");
     if (!stat) continue;
     // Count according to the original RPC even for newly hidden sentinel prices.
