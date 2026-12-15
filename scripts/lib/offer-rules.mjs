@@ -31,7 +31,7 @@ function titleInvalidReason(title, productId) {
   if (/暂停下单|已下架|暂(?:时)?无货|^请勿下单|^禁止下单/.test(label)) return "not_for_sale";
   if (GUIDE_RE.test(t)) return "not_product";
   if (p === "openai-api-cdk" && YOUTUBE_PREMIUM_RE.test(t)) return "not_product";
-  if (CLAUDE_MAX_PRODUCTS.has(p) && SUASHUA_RE.test(t)) return "wrong_tier";
+  if (CLAUDE_MAX_PRODUCTS.has(p.replace(/-account$/, "")) && SUASHUA_RE.test(t)) return "wrong_tier";
   return null;
 }
 

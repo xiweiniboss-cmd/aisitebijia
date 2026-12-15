@@ -125,7 +125,7 @@ export function InteractiveProductShowcase({ products, hrefFor, children }: {
       <div className="exhibit-info" aria-live="polite" aria-atomic="true">
         <div>
           <strong><BrandIcon platform={current.platform} />{current.displayName}</strong>
-          <small>{current.productType} · {current.inStockCount ? "有货" : "缺货"} · {current.offerCount} 个渠道</small>
+          <small>{current.productType} · {current.inStockCount ? "有货" : "缺货"} · {current.offerCount + current.outOfStockCount} 条报价</small>
         </div>
         <b><span className="sr-only">有货最低价</span>{formatCurrency(current.lowestPrice, current.lowestOffer?.currency)}</b>
         <Link href={hrefFor(current.slug)} prefetch={false}>查看报价 <ArrowUpRight size={17} /></Link>

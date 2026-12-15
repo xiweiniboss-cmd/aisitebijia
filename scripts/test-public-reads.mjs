@@ -52,7 +52,17 @@ assert.equal(tierOf("gemini-pro-year", "Gemini Pro 3个月 自动订阅卡密包
 assert.equal(tierOf("gemini-plus", "Gemini Plus 绑卡服务"), "other-product");
 assert.equal(tierOf("gemini-ultra-5x", "Gemini Ultra 5x 月卡"), "gemini-ultra-5x");
 assert.equal(tierOf("chatgpt-misc", "codex pro500独享 7天"), "chatgpt-misc");
-assert.equal(tierOf("phone-verification", "Claude KYC认证"), "phone-verification");
+assert.equal(tierOf("phone-verification", "Claude KYC认证"), "claude-kyc-verification");
+assert.equal(tierOf("chatgpt-plus", "ChatGPT Plus 菲区半价优惠代充卡密"), "chatgpt-plus-discount");
+assert.equal(tierOf("gemini-pro-year", "Gemini Pro 充值卡密"), "gemini-pro-recharge");
+assert.equal(tierOf("other-tool-account", "Grok·X·Cursor 三合一订阅 Premium 月卡"), "grok-premium");
+for (const [canonicalProductId, sourceTitle] of [
+  ["notion-business", "Notion 商业版"], ["chatgpt-pro-500-account", "Pro 500刀成品号"],
+  ["gemini-pro-recharge", "Gemini Pro 充值卡密"],
+]) {
+  assert.equal(resolveOfferProduct({ sourceId: "priceai-cc-snapshot", canonicalProductId, sourceTitle,
+    tags: ["PriceAI 分档"] }).id, canonicalProductId);
+}
 const home = await getExplorerData();
 assert.equal(home.offerTotal, 2000);
 assert.deepEqual(cursors, [null, "gt.0999", "gt.1999"]);

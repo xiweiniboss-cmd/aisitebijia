@@ -46,7 +46,7 @@ export default {
       console.warn("[cron] CRON_SECRET is not set; skipping scheduled job");
       return;
     }
-    // "0 2 * * *" = daily own-source collector; any other schedule ("17 * * * *") = hourly PriceAI sync.
+    // "0 2 * * *" = daily own-source collector; the other schedule syncs PriceAI every 10 minutes.
     const path = controller.cron === "0 2 * * *" ? "/api/cron/collect-prices" : "/api/cron/sync-prices";
     const base = env.CRON_PUBLIC_BASE_URL || "https://aisitebijia.internal";
     const request = new Request(new URL(path, base), {

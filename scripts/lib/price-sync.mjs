@@ -1,6 +1,6 @@
-// Hourly price sync for snapshot sources (PriceAI official feed; AI价网 optional, off by default).
+// Scheduled price sync for snapshot sources (PriceAI official feed; AI价网 optional, off by default).
 // Uses plain fetch + Supabase REST so it runs both in Node (CLI / CI) and inside the Cloudflare Worker.
-import { priceAiProducts } from "./priceai-products.mjs";
+import { priceAiProducts, priceAiIds } from "./priceai-products.mjs";
 import { createHash } from "node:crypto";
 import { invalidReason, isOutOfStock, sharedUrlSet } from "./offer-rules.mjs";
 
@@ -8,15 +8,7 @@ const USER_AGENT = "aisitebijia-price-sync/1.0 (+https://aisitebijia.xiweiniboss
 // Rows expire this long after the last successful sync. 6h tolerates a missed hourly run (the box loop sleeps sometimes);
 // anything older is "stale" and is neither listed nor counted.
 const SYNC_TTL_HOURS = 6;
-const SYNC_RULES = "20261215.2";
-
-// Reproduce the supplied export from the immutable public mirror. Only the digest and
-// snapshot metadata are committed. Missing listings retain the original expiry.
-const EXPORT = {
-  id: "20261215144127-64521a254a4e",
-  generatedAt: "2026-12-15T14:41:27.790Z",
-  productsSha256: "c138a96642b44efe7b9c020bf59807c26b6c236b2682fc6bae1d4828987849ca",
-};
+const SYNC_RULES = "20261215.3";
 
 export const AIPRICE_SOURCE = {
   id: "aiprice-club-snapshot",
@@ -39,64 +31,14 @@ export const PRICEAI_SOURCE = {
 
 // PriceAI product slug -> our canonical product id.
 export const PRICEAI_SLUG_MAP = {
-  "chatgpt-free-account": "chatgpt-free-account",
-  "chatgpt-plus": "chatgpt-plus",
-  "chatgpt-plus-recharge": "chatgpt-plus",
-  "chatgpt-go": "chatgpt-go",
-  "chatgpt-team-business": "chatgpt-team-business",
-  "chatgpt-pro-5x": "chatgpt-pro-5x",
-  "chatgpt-pro-5x-account": "chatgpt-pro-5x",
-  "chatgpt-pro-20x": "chatgpt-pro-20x",
-  "chatgpt-pro-20x-account": "chatgpt-pro-20x",
-  "chatgpt-pro-500": "chatgpt-pro-500",
-  "chatgpt-pro-500-account": "chatgpt-pro-500",
-  "chatgpt-codex-credits": "chatgpt-codex-credits",
-  "chatgpt-codex-service": "chatgpt-misc",
-  "claude-team-standard": "claude-team-standard",
-  "claude-team-premium": "claude-team-premium",
-  "claude-pro-month": "claude-pro-month",
-  "claude-pro-month-account": "claude-pro-month",
-  "claude-max-5x": "claude-max-5x",
-  "claude-max-5x-account": "claude-max-5x",
-  "claude-max-20x": "claude-max-20x",
-  "claude-max-20x-account": "claude-max-20x",
-  "claude-account": "claude-account",
-  "gemini-pro-year": "gemini-pro-year",
-  "gemini-pro-recharge": "gemini-pro-year",
-  "gemini-ultra": "gemini-ultra",
-  "gemini-ultra-5x": "gemini-ultra-5x",
-  "gemini-plus": "gemini-plus",
-  "super-grok": "super-grok",
-  "grok-super": "super-grok",
-  "super-grok-lite": "grok-plus", // PriceAI "SuperGrok Lite" top offers are Gr0k Plus listings
-  "super-grok-heavy": "grok-ultra", // PriceAI heavy = SuperGrok Heavy / Ultra (原heavy)
-  "gemini-free-account": "email-account", // Gmail accounts
-
-  "grok-account": "grok-account",
-  "gmail-account": "email-account",
-  "outlook-account": "email-account",
-  "education-email": "email-account",
-  "email-account": "email-account",
-  "icloud-email": "email-account",
-  "virtual-card": "virtual-card",
-  "openai-phone-verification": "phone-verification",
-  "google-phone-verification": "phone-verification",
-  "claude-phone-verification": "phone-verification",
-  "cursor-phone-verification": "phone-verification",
-  "muse-phone-verification": "phone-verification",
-  "instagram-phone-verification": "phone-verification",
-  "paypal-phone-verification": "phone-verification",
-  "phone-verification": "phone-verification",
-  "identity-verification": "phone-verification",
-  "claude-kyc-verification": "phone-verification",
-  "cursor-account": "other-tool-account",
-  "kiro-account": "other-tool-account",
-  "kiro-pro-account": "other-tool-account",
-  "windsurf-account": "other-tool-account",
-  "perplexity-account": "other-tool-account",
-  "suno-account": "other-tool-account",
-  "muse-ai-account": "other-tool-account",
-  "dreamina-account": "other-tool-account",
+  ...priceAiIds,
+  ...Object.fromEntries([
+    "chatgpt-free-account", "chatgpt-go", "chatgpt-team-business",
+    "chatgpt-pro-5x", "chatgpt-pro-20x", "chatgpt-pro-500",
+    "claude-pro-month", "claude-max-5x", "claude-max-20x", "claude-account",
+    "gemini-pro-year", "gemini-ultra", "gemini-plus", "grok-account",
+    "email-account", "virtual-card", "phone-verification", "other-product",
+  ].map(id => [id, id])),
 };
 
 function priceaiProductId(product) {
@@ -272,13 +214,16 @@ function guardPriceAiTier(productId, title) {
 function priceaiProductIdFor(product, title) {
   const t = String(title || "").normalize("NFKC").toLowerCase().replace(/×/g, "x");
   const base = priceaiProductId(product);
-  if (product.slug === "chatgpt-plus" && /试用/.test(product.name)) return "chatgpt-plus-trial";
-  if (product.slug === "super-grok" && /premium/i.test(product.name)) return "grok-premium";
+  if (base === "chatgpt-plus" && /半价|折扣/.test(t)) return "chatgpt-plus-discount";
+  if (base === "chatgpt-plus" && /年卡|年付|12个?月/.test(t)) return "chatgpt-plus-year";
+  if (base === "chatgpt-team-business" && /(?:晚[上间]?|当天)\d+点踢|日抛/.test(t)) return "chatgpt-team-day";
+  if (base === "perplexity-account" && /充值|卡密/.test(t)) return "perplexity-recharge";
+  if (base === "gemini-free-account" && /gmail|谷歌邮箱/.test(t) && !/反重力|gemini/.test(t)) return "gmail-account";
+  if (base === "google-phone-verification" && /icloud|邮箱/.test(t) && /openai/.test(t)) return "other-product";
   if (/claude/.test(t) && /team/.test(t) && /standard|1\.25/.test(t)) return "claude-team-standard";
   if (/claude/.test(t) && /team/.test(t) && /premium|6\.25/.test(t)) return "claude-team-premium";
   if (/^chatgpt-pro-/.test(base) && /pro\s*10\s*x\b/.test(t)) return "chatgpt-pro-10x";
-  if (base.startsWith("chatgpt-") && /(?:晚[上间]?|当天)\d+点踢|剩余\d+-\d+天|\d+号到期|(?<!非)速刷/.test(t)) return "chatgpt-misc";
-  if (product.slug === "notion-business") return "other-tool-account";
+  if (base.startsWith("claude-max-") && /pro\s*\d+\s*\/\s*max/.test(t)) return "other-product";
   if (product.slug === "suno-account" && /下载/.test(t)) return "other-product";
   return guardPriceAiTier(guardProductId(base, title), title);
 }
@@ -429,7 +374,7 @@ async function finishRun(db, source, startedAt, status, summary, message) {
     last_checked_at: finishedAt,
     ...(status === "success" ? { last_success_at: finishedAt, consecutive_failures: 0, last_error: null } : { last_error: message }),
     notes: source.id === PRICEAI_SOURCE.id
-      ? "PriceAI 官方公开数据源 data.priceai.cc（各商品最低 Top5），每小时由 Worker 定时同步；快照未变化时不重复下载。"
+      ? "PriceAI 官方公开数据源 data.priceai.cc（各商品最低 Top5），由 Worker 定时同步；快照未变化时不重复下载。"
       : "AI价网汇总数据（全部分类），由箱子上的 scripts/sync-prices.mjs --aiprice 每小时同步。",
     updated_at: finishedAt,
   }], { Prefer: "resolution=merge-duplicates,return=minimal" });
@@ -501,7 +446,19 @@ export function buildPriceAiRows(snapshots, nowIso) {
     const items = [];
     for (const product of snapshot.products) {
       const candidates = [...(product.top_offers || []), ...(product.presets || []).flatMap(q => q.top_offers || [])];
-      if (product.lowest_offer && !candidates.some(o => o.url === product.lowest_offer.url)) candidates.push(product.lowest_offer);
+      // The current minimum is generated separately from the older ranked list.
+      // Replace the same listing (including a mirror), even if its price went up.
+      const lowest = product.lowest_offer;
+      if (lowest?.url && product.in_stock_count !== 0) {
+        const key = listingKey(lowest.url);
+        const same = candidates.find(o => listingKey(o.url) === key);
+        if (same) {
+          candidates.splice(candidates.indexOf(same), 1, {
+            ...same, ...lowest, stock_count: lowest.stock_count ?? same.stock_count,
+            verified_at: lowest.verified_at || product.latest_seen_at || same.verified_at,
+          });
+        } else candidates.push(lowest);
+      }
       for (const offer of candidates) items.push({ product, offer });
     }
     const shared = sharedUrlSet(items.map(({ offer }) => ({ url: offer.url, key: offer.id, title: offer.title })));
@@ -515,11 +472,15 @@ export function buildPriceAiRows(snapshots, nowIso) {
       if (seenLinks.has(key) || (shop && seenShops.has(shop))) { skip("newer_snapshot"); continue; }
       const price = Number(offer.price);
       const mappedId = priceaiProductIdFor(product, offer.title);
+      // These are per-unit services or free accounts. Keep the anti-bait floor for subscriptions.
+      const smallUnit = /-phone-verification$/.test(mappedId) ||
+        ["phone-verification", "virtual-card", "chatgpt-codex-service", "cursor-account"].includes(mappedId) ||
+        (mappedId === "duolingo-super" && /月卡兑换/.test(offer.title));
       const invalid = (shared.has(offer.url) && "shared_link") ||
         (offer.currency && offer.currency !== "CNY" && "currency") ||
-        invalidReason({ url: offer.url, title: offer.title, price, productId: mappedId });
+        invalidReason({ url: offer.url, title: offer.title, price, productId: mappedId, freeTier: smallUnit || undefined });
       if (invalid) { skip(invalid); continue; }
-      const stockCount = Number.isFinite(Number(offer.stock_count)) && offer.stock_count != null ? Math.round(Number(offer.stock_count)) : null;
+      const stockCount = product.in_stock_count === 0 ? 0 : Number.isFinite(Number(offer.stock_count)) && offer.stock_count != null ? Math.round(Number(offer.stock_count)) : null;
       const verified = offer.verified_at || offer.last_seen_at || product.snapshot_generated_at || generatedAt;
       const tier = priceAiProducts.find(p => p.id === mappedId);
       const label = tier?.displayName || (mappedId === "chatgpt-misc" ? "ChatGPT 其他服务或短期权益" : product.name);
@@ -529,12 +490,13 @@ export function buildPriceAiRows(snapshots, nowIso) {
         storeName: offer.source_store_name || offer.source_name || "PriceAI 渠道",
         title: String(offer.title).slice(0, 500),
         price,
-        status: isOutOfStock(["in_stock", "low_stock"].includes(offer.status), stockCount) ? "out_of_stock" : "in_stock",
+        status: product.in_stock_count === 0 || ["unavailable", "stale", "failed"].includes(offer.effective_status) ||
+          isOutOfStock(["in_stock", "low_stock"].includes(offer.status), stockCount) ? "out_of_stock" : "in_stock",
         url: offer.url,
-        tags: ["PriceAI", label, supplemental && "导入快照"].filter(Boolean),
+        tags: ["PriceAI 分档", label, supplemental && "导入快照"].filter(Boolean),
         stockCount,
         productId: mappedId,
-        categorySlug: tier?.platform || aipriceCategorySlug(mappedId),
+        categorySlug: tier?.platform || (mappedId === "phone-verification" ? "接码" : aipriceCategorySlug(mappedId)),
         capturedAt: generatedAt,
         sourceUpdatedAt: verified,
         verifiedAt: verified,
@@ -574,32 +536,28 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
     const [last] = await db("GET", "crawl_runs?source_id=eq." + PRICEAI_SOURCE.id + "&status=eq.success&select=details&order=started_at.desc&limit=1");
     const lastId = last && last.details && last.details.snapshot_id;
 
-    const withExport = !latest.stale && latest.snapshot_id !== EXPORT.id &&
-      Date.now() < Date.parse(EXPORT.generatedAt) + SYNC_TTL_HOURS * 3600000;
-    // Never extend the expiry of supplementary quotes via the unchanged-feed shortcut.
-    if (!force && !withExport && !last?.details?.supplement && last?.details?.rules === SYNC_RULES && lastId === latest.snapshot_id) {
+    if (!force && last?.details?.rules === SYNC_RULES && lastId === latest.snapshot_id) {
       // Same snapshot: keep rows visible for another TTL window unless PriceAI marks its feed stale.
       if (!latest.stale) {
         await db("PATCH", "raw_offers?source_id=eq." + PRICEAI_SOURCE.id + "&hidden=eq.false", { last_seen_at: nowIso, expires_at: expiresAt }, { Prefer: "return=minimal" });
       }
       const reconciled = await reconcilePriceAiPrimary(db);
-      const summary = { snapshot_id: latest.snapshot_id, rules: SYNC_RULES, reconciled, unchanged: true, stale: Boolean(latest.stale), added: 0, updated: 0, hidden: 0, durationMs: Date.now() - t0 };
+      const summary = {
+        snapshot_id: latest.snapshot_id, coverage: last.details.coverage, generatedAt: last.details.generatedAt,
+        rules: SYNC_RULES, reconciled, unchanged: true, stale: Boolean(latest.stale),
+        added: 0, updated: 0, hidden: 0, durationMs: Date.now() - t0,
+      };
       await finishRun(db, PRICEAI_SOURCE, startedAt, "success", summary, "PriceAI 快照未变化，已续期。");
       return { ...summary, subrequests: db.calls() + 1 };
     }
 
     const snapshot = await fetchJson(fetchImpl, latest.snapshot_url);
-    if (snapshot.snapshot_id !== latest.snapshot_id || !snapshot.products?.length) throw new Error("Invalid PriceAI feed");
-    const snapshots = [{ ...snapshot, stale: latest.stale }];
-    if (withExport) {
-      const archive = await fetchJson(fetchImpl, "https://data.priceai.cc/v1/snapshots/" + EXPORT.id + ".json");
-      const digest = createHash("sha256").update(JSON.stringify(archive.products)).digest("hex");
-      if (archive.snapshot_id !== EXPORT.id || archive.generated_at !== EXPORT.generatedAt || digest !== EXPORT.productsSha256) {
-        throw new Error("PriceAI archive does not match the supplied export");
-      }
-      snapshots.push(archive);
-    }
-    const { rows, skippedInvalid } = buildPriceAiRows(snapshots, nowIso);
+    if (snapshot.snapshot_id !== latest.snapshot_id || !snapshot.products?.length ||
+      (latest.product_count && latest.product_count !== snapshot.products.length)) throw new Error("Invalid PriceAI feed");
+    const { rows, skippedInvalid } = buildPriceAiRows([{ ...snapshot, stale: latest.stale }], nowIso);
+    const coverage = Object.fromEntries(snapshot.products.map(product => [
+      product.slug, { available: product.in_stock_count, total: product.offer_count },
+    ]));
     if (!rows.length) throw new Error("Refusing to replace PriceAI with an empty snapshot");
     const tiers = priceAiProducts.map(({ id, displayName, productType, ...rest }) =>
       ({ ...rest, id, slug: id, display_name: displayName, product_type: productType, is_active: true }));
@@ -616,8 +574,8 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
     const summary = {
       snapshot_id: latest.snapshot_id,
       rules: SYNC_RULES,
-      supplement: withExport ? EXPORT.id : null,
-      supplemented: rows.filter(row => row.tags.includes("导入快照")).length,
+      coverage,
+      generatedAt: snapshot.generated_at,
       reconciled,
       unchanged: false,
       stale: Boolean(latest.stale),
@@ -629,7 +587,7 @@ export async function syncPriceAi({ supabaseUrl, serviceKey, fetchImpl = fetch, 
       durationMs: Date.now() - t0,
     };
     await finishRun(db, PRICEAI_SOURCE, startedAt, "success", summary, "PriceAI 同步 " + rows.length + " 条。");
-    return { ...summary, subrequests: db.calls() + 1 + snapshots.length };
+    return { ...summary, subrequests: db.calls() + 2 };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     try { await finishRun(db, PRICEAI_SOURCE, startedAt, "failed", { durationMs: Date.now() - t0 }, message.slice(0, 500)); } catch {}

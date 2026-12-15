@@ -3,7 +3,7 @@ import { syncPriceAi } from "../../../../../scripts/lib/price-sync.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Hourly (Worker cron "17 * * * *"): sync PriceAI's official public feed into raw_offers.
+// Every 10 minutes (Worker cron "*/10 * * * *"): sync PriceAI's official public feed into raw_offers.
 // AI价网 is not synced here: its feed is ~17 MB and its robots.txt disallows /api/.
 export async function GET(request: Request) {
   return run(request);

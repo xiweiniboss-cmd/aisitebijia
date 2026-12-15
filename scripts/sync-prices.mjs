@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// CLI for the snapshot-source sync (the Worker runs the PriceAI part hourly by itself).
+// CLI for the snapshot-source sync (the Worker runs the PriceAI part every 10 minutes by itself).
 //   node scripts/sync-prices.mjs --priceai [--force] [--env-file f]
 //   node scripts/sync-prices.mjs --aiprice [--file shop-products.json] [--dry-run] [--env-file f]
 import { parseArgs, loadEnvFile } from "./lib/cli.mjs";
