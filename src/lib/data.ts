@@ -38,7 +38,10 @@ const reviewTitle = [
   "随机包|绑卡|不带[[:space:]]*pro|ulrta|ultra|gemini|google[[:space:]]*ai",
   "5.*20|20.*5|500|25[[:space:]]*[x×]|50[[:space:]]*[x×]|[x×][[:space:]]*25|[x×][[:space:]]*50|gpt[[:space:]-]*go",
 ].join("|");
+// Aisou's direct collector and PriceAI link to the same items via different URL formats.
+const aisouPattern = "*aisou.pro/*";
 const reviewFilter = [
+  `url.ilike.${aisouPattern}`,
   `source_title.imatch.${reviewTitle}`,
   "and(canonical_product_id.in.(gemini-plus,gemini-ultra),source_title.imatch.pro)",
   `price.in.(${PLACEHOLDER_PRICES.join(",")})`,
@@ -50,6 +53,7 @@ function remainingImports(count?: "exact") {
     .select("*", { count })
     .in("source_id", IMPORT_SOURCE_IDS)
     .eq("hidden", false)
+    .not("url", "ilike", aisouPattern)
     .not("source_title", "imatch", reviewTitle)
     .or("canonical_product_id.not.in.(gemini-plus,gemini-ultra),source_title.not.imatch.pro")
     .not("price", "in", `(${PLACEHOLDER_PRICES.join(",")})`);
@@ -125,15 +129,38 @@ async function readDashboardData(scope: "admin" | "public"): Promise<DashboardDa
   const products = (productsResult.data || []).map(mapCanonicalProduct);
 
   const remaining = await subtractReviewedImports(importedStats, offers);
-  for (const offer of offers) applyReviewedTier(offer);
-  const dashboard = buildDashboard(offers, sources, products.length ? products : canonicalCatalog, true, remaining);
+  for (const offer of offers) {
+    if (scope === "public" || isImportedSourceId(offer.sourceId)) applyReviewedTier(offer);
+  }
+  const dashboard = buildDashboard(mergeStorefrontLinks(offers), sources, products.length ? products : canonicalCatalog, true, remaining);
   if (scope === "admin") dashboard.rawOffers = offers.filter((offer) => !isImportedSourceId(offer.sourceId));
   return dashboard;
 }
 
+// Compare timestamps across BOTH stock states before filtering, so a stale
+// "available" listing cannot override a more recent "out of stock" (or vice versa).
+function mergeStorefrontLinks(offers: RawOffer[]) {
+  const result: RawOffer[] = [];
+  const items = new Map<string, RawOffer>();
+  const time = (offer: RawOffer) => Date.parse(offerTimestamp(offer) || "") || 0;
+  for (const offer of offers) {
+    const item = /^https?:\/\/(?:www\.)?aisou\.pro\/(?:item\/|\?commodity=)(\d+)\/?(?:[?#&].*)?$/i.exec(offer.url)?.[1];
+    if (!item) {
+      result.push(offer);
+      continue;
+    }
+    if (!isAvailable(offer) && !isOutOfStockListing(offer)) continue;
+    const previous = items.get(item);
+    if (!previous || time(offer) > time(previous) ||
+      (time(offer) === time(previous) && offer.sourceId === "priceai-cc-snapshot")) {
+      items.set(item, offer);
+    }
+  }
+  return result.concat([...items.values()]);
+}
+
 // Keep public offer metadata consistent with its resolved group, without writing back.
 function applyReviewedTier(offer: RawOffer) {
-  if (!isImportedSourceId(offer.sourceId)) return offer;
   const product = resolveOfferProduct(offer);
   offer.canonicalProductId = product.id;
   offer.categorySlug = product.platform;
@@ -463,7 +490,7 @@ async function readProductOffers(id: string, section: StockSection) {
   const recent = recentReviewed && Date.now() - Date.parse(recentReviewed.generatedAt) < 60_000
     ? recentReviewed
     : undefined;
-  const reviewed = recent?.offers ?? listVisibleRawOfferRows().then((rows) => rows.map(mapRawOffer).map(applyReviewedTier));
+  const reviewed = recent?.offers ?? listVisibleRawOfferRows().then((rows) => mergeStorefrontLinks(rows.map(mapRawOffer).map(applyReviewedTier)));
   const [
     reviewedOffers,
     { data: importedRows, error: importedError, count: importedCount },
@@ -630,7 +657,7 @@ function mapRawOffer(row: Record<string, unknown>): RawOffer {
 }
 
 // Historical database labels describe a combined account/recharge bucket.
-const splitTiers = new Set(["chatgpt-plus", "chatgpt-pro-5x", "chatgpt-pro-20x", "chatgpt-pro-500",
+const splitTiers = new Set(["chatgpt-plus", "chatgpt-team-business", "chatgpt-pro-5x", "chatgpt-pro-20x", "chatgpt-pro-500",
   "claude-pro-month", "claude-max-5x", "claude-max-20x", "gemini-pro-year", "gemini-ultra", "super-grok", "phone-verification"]);
 
 function mapCanonicalProduct(row: Record<string, unknown>): CanonicalProduct {

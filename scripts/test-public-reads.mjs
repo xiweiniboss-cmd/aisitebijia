@@ -26,6 +26,16 @@ const rows = Array.from({ length: 2001 }, (_, i) => ({
   price: i === 2000 ? 5 : i === 999 ? 1 : 30, status: i === 999 ? "out_of_stock" : "in_stock",
   canonical_product_id: "chatgpt-plus",
 }));
+// A new imported price replaces an earlier direct offer. A newer direct stock-out
+// must also suppress an older imported price. Both raw records remain available to admin.
+const later = "2026-12-15T13:00:00Z";
+const earlier = "2026-12-15T01:00:00Z";
+Object.assign(rows[0], { source_id: "priceai-cc-snapshot", url: "https://aisou.pro/item/86", verified_at: later });
+Object.assign(rows[999], { source_id: "aisou-pro", url: "https://aisou.pro/?commodity=45", verified_at: later });
+rows.push(
+  { ...rows[0], id: "2001", source_id: "aisou-pro", price: 2, url: "https://aisou.pro/?commodity=86", verified_at: earlier },
+  { ...rows[0], id: "2002", price: 3, url: "https://aisou.pro/item/45", verified_at: earlier },
+);
 const cursors = [];
 const requests = [];
 globalThis.fetch = async (url) => {
@@ -36,6 +46,7 @@ globalThis.fetch = async (url) => {
     const filters = params.getAll("or");
     assert.ok(filters.some(f => f.startsWith("(expires_at.is.null,expires_at.gt.")));
     assert.ok(filters.some(f => f.includes("source_title.imatch.")));
+    assert.ok(filters.some(f => f.includes("url.ilike.*aisou.pro/*")));
     const cursor = params.get("id");
     cursors.push(cursor);
     assert.ok(cursors.length <= 6, "unexpected repeat scan");
@@ -50,6 +61,7 @@ const { resolveOfferProduct } = await import("../src/lib/catalog.ts");
 const tierOf = (canonicalProductId, sourceTitle) => resolveOfferProduct({
   sourceId: "priceai-cc-snapshot", canonicalProductId, sourceTitle,
 }).id;
+assert.equal(tierOf("chatgpt-team-business", "GPT Team 5X母号代充(1个高级+1个标准席位)"), "chatgpt-team-owner");
 assert.equal(tierOf("gemini-plus", "Gemini Plus 12个月激活链接 需要绑卡"), "gemini-plus");
 assert.equal(tierOf("gemini-pro-year", "Gemini Pro 3个月 自动订阅卡密包绑卡"), "gemini-pro-year");
 assert.equal(tierOf("gemini-plus", "Gemini Plus 绑卡服务"), "other-product");
@@ -88,7 +100,7 @@ assert.deepEqual(await listPublicProductOffers(product.id), stock);
 assert.equal(requests.length, hits);
 
 mock.timers.tick(61_000);
-rows.at(-1).price = 4;
+rows[2000].price = 4;
 const [a, b] = await Promise.all([getExplorerData(), getExplorerData()]);
 assert.equal(a.generatedAt, home.generatedAt);
 assert.equal(b.generatedAt, home.generatedAt);
