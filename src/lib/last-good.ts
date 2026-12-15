@@ -92,6 +92,7 @@ export async function readPublicData<T extends Snapshot>(
 async function refresh<T extends Snapshot>(
   key: string,
   read: () => Promise<T>,
+  retry = true,
 ): Promise<(T & { stale?: boolean }) | null> {
   let result: T;
   try {
@@ -99,7 +100,15 @@ async function refresh<T extends Snapshot>(
   } catch (error) {
     console.warn(`Supabase ${key.split(":", 1)[0]} read failed:`, error);
     const previous = await readSnapshot<T>(key);
-    return previous && { ...previous, stale: true };
+    if (previous) return { ...previous, stale: true };
+    // A cold Worker has no snapshot to serve during a transient database error.
+    if (retry && error && typeof error === "object") {
+      const { code, message } = error as { code?: string; message?: string };
+      if (code === "57014" || /timeout|timed out|fetch failed|connection reset/i.test(message || "")) {
+        return refresh(key, read, false);
+      }
+    }
+    return null;
   }
 
   try {

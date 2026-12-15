@@ -111,7 +111,7 @@ async function readDashboardData(scope: "admin" | "public"): Promise<DashboardDa
 
   const [sourcesResult, offerRows, productsResult, importedStats] = await Promise.all([
     scope === "admin" ? supabase.from("sources").select("*").order("name") : { data: [], error: null },
-    listVisibleRawOfferRows(),
+    listVisibleRawOfferRows(scope === "admin"),
     supabase.from("canonical_products").select("*").eq("is_active", true),
     listImportedProductStats(),
   ]);
@@ -140,7 +140,7 @@ function applyReviewedTier(offer: RawOffer) {
   return offer;
 }
 
-async function listVisibleRawOfferRows(): Promise<Record<string, unknown>[]> {
+async function listVisibleRawOfferRows(includeExpiredLocal = false): Promise<Record<string, unknown>[]> {
   const supabase = getSupabaseServerClient();
   if (!supabase) return [];
 
@@ -160,6 +160,9 @@ async function listVisibleRawOfferRows(): Promise<Record<string, unknown>[]> {
         "or(status.eq.out_of_stock,effective_status.not.in.(unavailable,stale,failed)))")
       .order("id")
       .limit(SUPABASE_PAGE_SIZE);
+    // Discard expired rows before the expensive title checks on public reads.
+    // Admin still needs expired non-imported rows for review.
+    if (!includeExpiredLocal) query.or("expires_at.is.null,expires_at.gt." + cutoff);
     if (cursor !== undefined) query.gt("id", cursor);
     const { data, error } = await query;
 

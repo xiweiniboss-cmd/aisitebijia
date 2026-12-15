@@ -33,6 +33,9 @@ globalThis.fetch = async (url) => {
   requests.push(pathname);
   if (pathname.endsWith("/raw_offers") && params.get("order") === "id.asc") {
     assert.equal(params.get("offset"), null);
+    const filters = params.getAll("or");
+    assert.ok(filters.some(f => f.startsWith("(expires_at.is.null,expires_at.gt.")));
+    assert.ok(filters.some(f => f.includes("source_title.imatch.")));
     const cursor = params.get("id");
     cursors.push(cursor);
     assert.ok(cursors.length <= 6, "unexpected repeat scan");
@@ -99,5 +102,18 @@ const fail = async () => { throw new Error("simulated outage"); };
 assert.equal((await readPublicData("explorer", fail)).stale, true);
 mock.timers.tick(6 * 3600_000);
 assert.equal(await readPublicData("explorer", fail), null);
+let attempts = 0;
+const cold = await readPublicData("product:cold", async () => {
+  if (++attempts === 1) throw { code: "57014" };
+  return { generatedAt: new Date().toISOString() };
+});
+assert.ok(cold && !cold.stale);
+assert.equal(attempts, 2);
+attempts = 0;
+assert.equal(await readPublicData("product:offline", async () => {
+  attempts++;
+  throw new Error("fetch failed");
+}), null);
+assert.equal(attempts, 2);
 mock.timers.reset();
 console.log("Public read checks passed");
