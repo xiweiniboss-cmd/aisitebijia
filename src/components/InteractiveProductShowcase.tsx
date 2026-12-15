@@ -2,13 +2,14 @@
 
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { platformOptions } from "@/lib/offers";
 import type { ExplorerProductSummary } from "@/lib/types";
 import { formatCurrency } from "@/lib/utils";
 import { BrandIcon } from "./BrandIcon";
 import { CardFace, ProductCard } from "./ProductCard";
 import { cardData, nextShowcaseTier } from "./cardData";
+import "./showcase-intro.css";
 
 // Start with one popular product per platform, then include the rest of the catalog.
 function orderShowcase(products: ExplorerProductSummary[]) {
@@ -32,21 +33,47 @@ export function InteractiveProductShowcase({ products, hrefFor, children }: {
 }) {
   const deck = useMemo(() => orderShowcase(products), [products]);
   const [index, setIndex] = useState(0);
+  const [intro, setIntro] = useState(deck[0]?.platform === "ChatGPT" ? "playing" : "off");
   const scene = useRef<HTMLDivElement>(null);
   const start = useRef<{ id: number; x: number } | null>(null);
   const count = deck.length;
   const position = count ? index % count : 0;
   const current = deck[position];
+
+  useEffect(() => {
+    if (intro !== "playing") return;
+    const skip = () => setIntro("done");
+    // CSS also finishes without hydration. Don't replay on restored pages or deep links.
+    if (window.scrollY || location.hash || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      queueMicrotask(skip);
+      return;
+    }
+    window.addEventListener("pointerdown", skip);
+    window.addEventListener("keydown", skip);
+    window.addEventListener("scroll", skip);
+    const fallback = window.setTimeout(skip, 3000);
+    return () => {
+      window.removeEventListener("pointerdown", skip);
+      window.removeEventListener("keydown", skip);
+      window.removeEventListener("scroll", skip);
+      window.clearTimeout(fallback);
+    };
+  }, [intro]);
+
   if (!current) return <section className="explorer-hero">{children}</section>;
 
   const next = nextShowcaseTier(current, deck);
-  const change = (delta: number) => setIndex((value) => (value + delta + count) % count);
+  function select(position: number) {
+    setIntro("off");
+    setIndex(position);
+  }
+  const change = (delta: number) => select((position + delta + count) % count);
   const nearby = (delta: number) => deck[(position + delta + count) % count];
   function focusCard() {
     requestAnimationFrame(() => scene.current?.querySelector<HTMLElement>(".pass-grip")?.focus({ preventScroll: true }));
   }
   function beginSwipe(e: PointerEvent<HTMLDivElement>) {
-    if (!e.isPrimary || e.button !== 0 || (e.target as Element).closest(".pass-grip,button")) return;
+    if (intro === "playing" || !e.isPrimary || e.button !== 0 || (e.target as Element).closest(".pass-grip,button")) return;
     start.current = { id: e.pointerId, x: e.clientX };
     e.currentTarget.setPointerCapture(e.pointerId);
   }
@@ -69,7 +96,10 @@ export function InteractiveProductShowcase({ products, hrefFor, children }: {
             focusCard();
           }
         }}>
-        <div className="exhibit-scene" ref={scene}>
+        <div className="exhibit-scene" ref={scene} data-intro={intro}
+          onAnimationEnd={(event) => {
+            if (event.animationName === "showcase-reveal") setIntro("done");
+          }}>
           {count > 1 && [-1, 1].map((delta) => (
             <div key={delta} className={`exhibit-wing ${delta < 0 ? "left-wing" : "right-wing"}`}
               data-platform={nearby(delta).platform} aria-hidden="true">
@@ -79,7 +109,7 @@ export function InteractiveProductShowcase({ products, hrefFor, children }: {
           <ProductCard key={current.id} product={cardData(current)} nextTier={next ? {
             name: next.displayName,
             select: () => {
-              setIndex(deck.indexOf(next));
+              select(deck.indexOf(next));
               focusCard();
             },
           } : null} />

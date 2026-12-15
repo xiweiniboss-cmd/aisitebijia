@@ -1,0 +1,96 @@
+/* The real card returns to its grid slot. Keep the normal arrival for later selections. */
+@property --showcase-radius {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .exhibit-scene[data-intro="done"] .pass-grip { animation: none }
+
+  .exhibit-scene[data-intro="playing"] {
+    --intro-time: 2.6s;
+    /* Offset from the viewport centre to the showcase in the two-column hero. */
+    --stage-x: min(21vw, 285px);
+    --stage-y: calc(85px + clamp(186px, 15.8vw, 215px) - min(3.2vw, 44px));
+  }
+
+  /* Ease into the space reserved for the floating assistant on smaller screens. */
+  @media (max-width: 1100px) {
+    .exhibit-scene[data-intro="playing"] {
+      animation: showcase-room var(--intro-time) ease-in-out;
+    }
+    @keyframes showcase-room {
+      0%, 46% { left: 0; right: 0 }
+    }
+  }
+
+  @media (max-width: 740px) {
+    .exhibit-scene[data-intro="playing"] {
+      --stage-x: 0px;
+      --stage-y: clamp(382px, 98vw, 445px);
+    }
+  }
+
+  .exhibit-scene[data-intro="playing"]::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    visibility: hidden;
+    background: radial-gradient(circle at calc(50% + var(--stage-x)) var(--stage-y),
+      transparent calc(var(--showcase-radius) * .32),
+      #05363340 calc(var(--showcase-radius) * .55),
+      #000 var(--showcase-radius));
+    animation: showcase-reveal var(--intro-time) linear;
+  }
+
+  .exhibit-scene[data-intro="playing"] .pass-view {
+    animation: showcase-foreground var(--intro-time);
+  }
+
+  .exhibit-scene[data-intro="playing"] .pass-grip {
+    animation: showcase-ignite var(--intro-time) cubic-bezier(.32, 0, .18, 1);
+  }
+
+  .exhibit-scene[data-intro="playing"] :is(.pass-tools, .pass-next) {
+    animation: showcase-controls var(--intro-time);
+  }
+
+  @keyframes showcase-foreground {
+    from, to { z-index: 101 }
+  }
+
+  @keyframes showcase-ignite {
+    0%, 8% {
+      opacity: 0;
+      translate: calc(-1 * var(--stage-x)) calc(50svh - var(--stage-y));
+      transform: perspective(850px) rotateY(-54deg) rotateX(15deg) scale(.76);
+      filter: brightness(.12);
+    }
+    36% {
+      opacity: 1;
+      translate: calc(-1 * var(--stage-x)) calc(50svh - var(--stage-y));
+      transform: perspective(850px) rotateY(14deg) rotateX(-6deg) scale(1.16);
+      filter: brightness(1.12) drop-shadow(0 0 26px #37fbdc80);
+    }
+    46% {
+      translate: calc(-1 * var(--stage-x)) calc(50svh - var(--stage-y));
+      transform: perspective(850px) rotateY(9deg) rotateX(-4deg) scale(1.13);
+      filter: brightness(1.05) drop-shadow(0 0 42px #37fbdc70);
+    }
+    78%, 100% { opacity: 1; translate: 0 0; transform: none; filter: none }
+  }
+
+  @keyframes showcase-reveal {
+    0%, 53% { visibility: visible; --showcase-radius: 0px; opacity: 1 }
+    69% { --showcase-radius: 32vmax; opacity: 1 }
+    84% { --showcase-radius: 84vmax; opacity: .84 }
+    100% { visibility: visible; --showcase-radius: 155vmax; opacity: 0 }
+  }
+
+  @keyframes showcase-controls {
+    0%, 73% { opacity: 0; visibility: hidden }
+    100% { opacity: 1; visibility: visible }
+  }
+}
