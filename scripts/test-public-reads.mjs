@@ -43,6 +43,16 @@ globalThis.fetch = async (url) => {
 
 const { getExplorerData, getPublicProductSummary, listPublicProductOffers } = await import("../src/lib/data.ts");
 const { readPublicData } = await import("../src/lib/last-good.ts");
+const { resolveOfferProduct } = await import("../src/lib/catalog.ts");
+const tierOf = (canonicalProductId, sourceTitle) => resolveOfferProduct({
+  sourceId: "priceai-cc-snapshot", canonicalProductId, sourceTitle,
+}).id;
+assert.equal(tierOf("gemini-plus", "Gemini Plus 12个月激活链接 需要绑卡"), "gemini-plus");
+assert.equal(tierOf("gemini-pro-year", "Gemini Pro 3个月 自动订阅卡密包绑卡"), "gemini-pro-year");
+assert.equal(tierOf("gemini-plus", "Gemini Plus 绑卡服务"), "other-product");
+assert.equal(tierOf("gemini-ultra-5x", "Gemini Ultra 5x 月卡"), "gemini-ultra-5x");
+assert.equal(tierOf("chatgpt-misc", "codex pro500独享 7天"), "chatgpt-misc");
+assert.equal(tierOf("phone-verification", "Claude KYC认证"), "phone-verification");
 const home = await getExplorerData();
 assert.equal(home.offerTotal, 2000);
 assert.deepEqual(cursors, [null, "gt.0999", "gt.1999"]);
