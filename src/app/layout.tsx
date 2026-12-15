@@ -30,7 +30,7 @@ export default function RootLayout({
         <link rel="manifest" href="/manifest.webmanifest" />
         <meta name="apple-mobile-web-app-title" content="可乐AI比价" />
         <script dangerouslySetInnerHTML={{ __html:
-          'try{if(localStorage.getItem("kele-skin")==="dark")document.documentElement.dataset.skin="dark"}catch{}'
+          'try{const skin=localStorage.getItem("kele-skin");if(skin==="dark"||skin==="si")document.documentElement.dataset.skin=skin}catch{}'
         }} />
       </head>
       <body className="min-h-full flex flex-col">
