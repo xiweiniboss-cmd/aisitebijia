@@ -106,7 +106,7 @@
   overflow: hidden;
   display: grid;
   border: 1px solid var(--edge);
-  box-shadow: inset 0 0 3px 1px #ffffffb0, inset 0 0 21px #f1ffff38;
+  box-shadow: inset 0 0 3px 1px #ffffffb0, inset 0 0 21px #f1ffff38, var(--pass-glow, 0 0 transparent);
   background:
     url(/card-etching.svg) center / cover,
     radial-gradient(ellipse at 0% 0%, var(--edge), transparent 56%),
@@ -200,4 +200,69 @@
     to { opacity: 1; transform: none }
   }
   @keyframes pass-float { 50% { translate: 0 -6px } }
+}
+
+/* Two fields of light travel with the showcase cards, just above the visible face. */
+.exhibit .pass-solid { --particle-depth: 6px }
+.exhibit .pass-solid[data-back] { --particle-depth: -6px }
+.exhibit .pass-solid .pass-face {
+  --pass-glow:
+    0 0 12px color-mix(in srgb, var(--metal) 50%, transparent),
+    0 0 40px color-mix(in srgb, var(--metal) 32%, transparent);
+}
+
+.exhibit :is(.pass-solid, .exhibit-wing)::before,
+.exhibit :is(.pass-solid, .exhibit-wing)::after {
+  --halo: color-mix(in srgb, var(--metal) 70%, transparent);
+  --spark: white max(1px, .5cqw), var(--edge) max(1.3px, .7cqw), var(--halo) max(2px, 1cqw), transparent max(6px, 3.6cqw);
+  --mote: var(--edge) max(.6px, .36cqw), var(--metal) max(.9px, .52cqw), transparent max(2.4px, 1.45cqw);
+  --dust: var(--metal) max(.45px, .25cqw), transparent max(.9px, .45cqw);
+  content: "";
+  position: absolute;
+  inset: -22% -12%;
+  pointer-events: none;
+  z-index: 2;
+  transform: var(--pose, rotateX(0deg)) translateZ(var(--particle-depth, 0px)) rotateZ(var(--spin, 0deg));
+  background:
+    radial-gradient(ellipse 4cqw .35cqw at 14% 13%, white, transparent),
+    radial-gradient(ellipse .35cqw 3cqw at 14% 13%, white, transparent),
+    radial-gradient(circle at 14% 13%, var(--spark)),
+    radial-gradient(circle at 88% 42%, var(--spark)),
+    radial-gradient(circle at 6% 64%, var(--spark)),
+    radial-gradient(circle at 25% 21%, var(--mote)),
+    radial-gradient(circle at 42% 8%, var(--mote)),
+    radial-gradient(circle at 71% 16%, var(--mote)),
+    radial-gradient(circle at 95% 34%, var(--mote)),
+    radial-gradient(circle at 17% 51%, var(--mote)),
+    radial-gradient(circle at 8% 39%, var(--mote)),
+    radial-gradient(circle at 11% 79%, var(--mote)),
+    radial-gradient(circle at 4% 23%, var(--dust)),
+    radial-gradient(circle at 8% 19%, var(--dust)),
+    radial-gradient(circle at 19% 6%, var(--dust)),
+    radial-gradient(circle at 22% 16%, var(--dust)),
+    radial-gradient(circle at 34% 11%, var(--dust)),
+    radial-gradient(circle at 48% 19%, var(--dust)),
+    radial-gradient(circle at 64% 7%, var(--dust)),
+    radial-gradient(circle at 79% 12%, var(--dust)),
+    radial-gradient(circle at 89% 23%, var(--dust)),
+    radial-gradient(circle at 93% 49%, var(--dust)),
+    radial-gradient(circle at 81% 56%, var(--dust)),
+    radial-gradient(circle at 4% 55%, var(--dust)),
+    radial-gradient(circle at 13% 69%, var(--dust));
+}
+
+.exhibit :is(.pass-solid, .exhibit-wing)::after {
+  --spin: 180deg;
+  opacity: .75;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .exhibit :is(.pass-solid, .exhibit-wing)::before { animation: pass-sparks 2.3s ease-in-out infinite alternate }
+  .exhibit :is(.pass-solid, .exhibit-wing)::after { animation: pass-sparks 3.1s -2s ease-in-out infinite alternate-reverse }
+  .exhibit .left-wing::before, .exhibit .right-wing::after { animation-delay: -1.4s }
+  @keyframes pass-sparks {
+    from { opacity: .42; translate: -1% 3% }
+    55% { opacity: 1 }
+    to { opacity: .68; translate: 1% -4% }
+  }
 }
