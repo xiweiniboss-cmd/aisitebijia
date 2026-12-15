@@ -1,7 +1,5 @@
-// Sources whose offers come from one-off snapshot imports (scripts/import-export-zip.mjs),
-// not from the live collector. They can hold tens of thousands of rows, so the app never
-// loads them in full: product cards use the imported_product_stats() RPC and offer lists
-// query them with filters and a hard limit.
+// Snapshot imports use source-specific product mappings. The large AI价网
+// archive uses database aggregates. PriceAI only publishes short rankings.
 export const IMPORT_SOURCE_IDS = ["aiprice-club-snapshot", "priceai-cc-snapshot"];
 
 const IMPORT_SOURCE_IN_LIST = `(${IMPORT_SOURCE_IDS.join(",")})`;
