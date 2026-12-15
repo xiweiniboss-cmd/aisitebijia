@@ -14,6 +14,7 @@ import { sourceLabel, sourceSecondaryLabel } from "@/components/offerLabels";
 import { AppLogo } from "@/components/AppLogo";
 import { BrandIcon } from "@/components/BrandIcon";
 import { AppearanceSettings } from "./AppearanceSettings";
+import { SiBreeze } from "./SiBreeze";
 import { FeedbackChat } from "@/components/FeedbackChat";
 import { OptionalSiPet } from "@/components/OptionalSiPet";
 import {
@@ -156,6 +157,7 @@ export function PriceExplorer({ data }: { data: ExplorerData }) {
 
       <main className="explorer-width">
         <InteractiveProductShowcase products={data.products} hrefFor={hrefFor}>
+          <SiBreeze />
           <div className="hero-copy">
             <div className="explorer-updated">
               <span />{!data.configured && "内置演示数据 · "}最近更新 <RelativeTime value={data.generatedAt} />

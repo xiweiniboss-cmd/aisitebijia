@@ -2,6 +2,7 @@ import { productTypeLabel } from "@/lib/offers";
 import { BadgeCheck, CircleOff, Clock3, Store, Tags, type LucideIcon } from "lucide-react";
 import { cache } from "react";
 import { ProductCard } from "@/components/ProductCard";
+import { SiBreeze } from "@/components/SiBreeze";
 import { cardData } from "@/components/cardData";
 import "./detail.css";
 import { notFound } from "next/navigation";
@@ -42,6 +43,7 @@ export default async function ProductDetail({ params }: DetailProps) {
           stale={summary.stale}
         >
           <section className="product-stage" aria-labelledby="product-name">
+            <SiBreeze />
             <div className="product-copy">
               <div className="product-labels">
                 <span><BrandIcon platform={product.platform} />{product.platform}</span>
