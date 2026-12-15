@@ -24,6 +24,11 @@ const SUASHUA_RE = /(^|[^非])速刷/;
 function titleInvalidReason(title, productId) {
   const t = String(title || "");
   const p = String(productId || "");
+  // Do not reject real offers that just say “下单前看说明” or “下单后联系客服”.
+  const label = t.normalize("NFKC").replace(/[\s【】()[\]，。!！:：|｜]/g, "");
+  if (!label || /^(?:请|点击|直接|自助|仅供|只供|只放|仅放|只需|专用)?下单(?:专用|链接|入口|用|即可|通道|页面|测试)?$/.test(label)
+    || /(?:仅供|只供|仅用于|只用于|只是|只放|仅放)下单|下单占位|占位链接|测试链接|专拍链接|补差专用|^定金链接/.test(label)) return "order_only";
+  if (/暂停下单|已下架|暂(?:时)?无货|^请勿下单|^禁止下单/.test(label)) return "not_for_sale";
   if (GUIDE_RE.test(t)) return "not_product";
   if (p === "openai-api-cdk" && YOUTUBE_PREMIUM_RE.test(t)) return "not_product";
   if (CLAUDE_MAX_PRODUCTS.has(p) && SUASHUA_RE.test(t)) return "wrong_tier";

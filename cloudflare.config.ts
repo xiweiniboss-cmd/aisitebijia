@@ -13,7 +13,12 @@ export default defineConfig({
     },
     // Was vercel.json "crons": /api/cron/collect-prices at 02:00 UTC daily
     // plus hourly PriceAI snapshot sync (/api/cron/sync-prices)
-    triggers: [triggers.scheduled({ schedule: "0 2 * * *" }), triggers.scheduled({ schedule: "17 * * * *" })],
+    triggers: [
+      triggers.scheduled({ schedule: "0 2 * * *" }),
+      triggers.scheduled({ schedule: "17 * * * *" }),
+      // Extra import window on Dec 15 UTC. Remove once the verified snapshot is live.
+      triggers.scheduled({ schedule: "3,8,13 15 15 12 *" }),
+    ],
     env: {
       ASSETS: bindings.assets(),
       // Shared with the parse sites (live chat + rate counters). Schema lives in

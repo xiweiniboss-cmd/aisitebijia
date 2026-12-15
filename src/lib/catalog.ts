@@ -1,3 +1,4 @@
+import { priceAiProducts } from "../../scripts/lib/priceai-products.mjs";
 import { collectOfferFlags, hasUsablePrice, isAvailable, isOutOfStockListing, offerTimestamp } from "./offers";
 import { isImportedSourceId } from "./import-sources";
 import type { CanonicalProduct, ProductGroup, RawOffer } from "./types";
@@ -251,6 +252,7 @@ export const canonicalCatalog: CanonicalProduct[] = [
     summary: "教程、代理、社交账号、流量服务、资料、无法识别商品等。",
     aliases: ["other", "教程", "代理", "社交账号", "资料"],
   },
+  ...priceAiProducts,
 ].map(({ id, ...product }) => ({ id, slug: id, ...product }));
 
 const catalogById = new Map(canonicalCatalog.map((item) => [item.id, item]));
@@ -315,6 +317,7 @@ function titleProductOverride(title: string, productId: string) {
   if (gemini) {
     // Exclude negated card requirements, e.g. 无需绑卡 and 免绑卡.
     if (/随机包|试用|绑卡|不带\s*pro|资格普号/.test(offer.replace(/(?:无需|不需(?:要)?|不用|免)\s*绑卡/g, ""))) return "other-product";
+    if (productId === "gemini-ultra-5x" && !/20\s*x/.test(t)) return null;
     if (/ultra|ulrta/.test(t)) return "gemini-ultra";
     if (/pro(?![a-z])/.test(t)) return "gemini-pro-year";
   }
@@ -324,6 +327,7 @@ function titleProductOverride(title: string, productId: string) {
 
   // API credit packs and other platforms can also quote dollars or multipliers.
   if (productId === "openai-api-cdk" || /api\s*(?:额度|中转)|中转站/.test(t)) return null;
+  if (productId === "chatgpt-misc" && /独享\s*[1-7]\s*天|剩余\s*\d+|\d+号到期|速刷/.test(t)) return null;
   if (gpt || /^(?:pro\s*500(?!\d)|500\s*刀$)/.test(t)) {
     if (/pro\s*500(?!\d)|\$\s*500(?!\d)|(?:^|\D)500\s*刀/.test(t)) return "chatgpt-pro-500";
     // Do not read "10x 25号" as x25, or "25x" as a 5x subscription.
