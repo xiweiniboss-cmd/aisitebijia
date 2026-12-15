@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import "./globals.css";
+import "./appearance.css";
 
 export const metadata: Metadata = {
   title: { default: "可乐AI比价", template: "%s | 可乐AI比价" },
@@ -19,6 +20,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="zh-CN" className="h-full antialiased" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html:
+          'try{if(localStorage.getItem("kele-skin")==="dark")document.documentElement.dataset.skin="dark"}catch{}'
+        }} />
+      </head>
       <body className="min-h-full flex flex-col">
         {children}
         <GoogleAnalytics />
