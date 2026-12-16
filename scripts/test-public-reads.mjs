@@ -63,7 +63,8 @@ globalThis.fetch = async (url) => {
   return Response.json([]);
 };
 
-const { getExplorerData, getPublicProductSummary, listPublicProductOffers, listPublicOffers } = await import("../src/lib/data.ts");
+const { explorerKV, EXPLORER_KEY } = await import("../src/lib/explorer-kv.ts");
+const { publishExplorerSnapshot, getExplorerData, getPublicProductSummary, listPublicProductOffers, listPublicOffers } = await import("../src/lib/data.ts");
 const { readPublicData } = await import("../src/lib/last-good.ts");
 const { resolveOfferProduct } = await import("../src/lib/catalog.ts");
 const tierOf = (canonicalProductId, sourceTitle) => resolveOfferProduct({
@@ -128,9 +129,42 @@ assert.doesNotMatch(JSON.stringify(results), /priceai|外部报价快照/i);
 
 mock.timers.tick(301_000);
 const fail = async () => { throw new Error("simulated outage"); };
+const before = globalThis.background.length;
 assert.equal((await readPublicData("explorer", fail)).stale, true);
+assert.equal(globalThis.background.length, before + 1, "a five-minute-old summary refreshes in the background");
+await Promise.all(globalThis.background);
 mock.timers.tick(6 * 3600_000);
 assert.equal(await readPublicData("explorer", fail), null);
+let stored;
+const kv = {
+  async put(key, json, options) {
+    assert.equal(key, EXPLORER_KEY);
+    assert.equal(options.expirationTtl, 900);
+    stored = json;
+  },
+  async get(key) {
+    assert.equal(key, EXPLORER_KEY);
+    return stored;
+  },
+};
+await explorerKV.run(kv, async () => {
+  cursors.length = 0;
+  await publishExplorerSnapshot();
+  assert.doesNotMatch(stored, /priceai|外部报价快照|rawOffers/i);
+  const afterPublish = requests.length;
+  const snapshot = await getExplorerData();
+  assert.deepEqual(snapshot, JSON.parse(stored));
+  assert.equal(requests.length, afterPublish, "new region should not scan the database");
+  mock.timers.tick(900_000);
+  const fresh = await getExplorerData();
+  assert.ok(fresh.generatedAt > snapshot.generatedAt, "expired KV must not extend the snapshot");
+  assert.ok(requests.length > afterPublish);
+});
+mock.timers.tick(6 * 3600_000);
+await explorerKV.run({ get: fail }, async () => {
+  const value = await readPublicData("explorer", async () => ({ generatedAt: new Date().toISOString() }));
+  assert.ok(value && !value.stale, "KV failure should fall back to live reads");
+});
 let attempts = 0;
 const cold = await readPublicData("product:cold", async () => {
   if (++attempts === 1) throw { code: "57014" };

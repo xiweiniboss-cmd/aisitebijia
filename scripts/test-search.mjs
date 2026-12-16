@@ -42,7 +42,7 @@ async function checkSearch(mobile) {
   assert.ok(await list.isHidden());
 
   await input.fill("ＧＰＴ  plus");
-  await list.getByText("ChatGPT Plus", { exact: true }).waitFor();
+  await list.getByText("ChatGPT Plus 正价代充", { exact: true }).waitFor();
   assert.equal(await options.count(), 1);
   assert.equal(new URL(page.url()).searchParams.get("q"), "ＧＰＴ  plus");
   if (mobile) {

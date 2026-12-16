@@ -1,12 +1,14 @@
 // Cloudflare Workers entry: vinext request handler + Cron Triggers (replaces vercel.json "crons").
+import { explorerKV, type ExplorerKV } from "../src/lib/explorer-kv";
 import vinext from "vinext/server/fetch-handler";
 import { createLiveChat, type LiveChatEnv } from "./live-chat.js";
 
 type ScheduledController = { cron: string; scheduledTime: number };
 type ExecutionContext = { waitUntil(promise: Promise<unknown>): void };
-type CronEnv = { CRON_SECRET?: string; CRON_PUBLIC_BASE_URL?: string; [key: string]: unknown };
+type SnapshotEnv = { EXPLORER_KV?: ExplorerKV };
+type CronEnv = SnapshotEnv & { CRON_SECRET?: string; CRON_PUBLIC_BASE_URL?: string; [key: string]: unknown };
 
-type ChatEnv = LiveChatEnv & { TURNSTILE_SITE_KEY?: string; [key: string]: unknown };
+type ChatEnv = LiveChatEnv & SnapshotEnv & { TURNSTILE_SITE_KEY?: string; [key: string]: unknown };
 
 // Same backend as the parse sites: sessions land in D1 parse_log with site "aisitebijia",
 // so the allfeedback admin lists them and replies there.
@@ -39,7 +41,7 @@ export default {
     if (pathname.startsWith("/api/chat/") || pathname === "/api/turnstile-key") {
       return handleChat(request, env, pathname);
     }
-    return vinext.fetch(request, env as never, ctx as never);
+    return explorerKV.run(env.EXPLORER_KV, () => vinext.fetch(request, env as never, ctx as never));
   },
   async scheduled(controller: ScheduledController, env: CronEnv, ctx: ExecutionContext) {
     if (!env.CRON_SECRET) {
@@ -53,7 +55,7 @@ export default {
       headers: { authorization: `Bearer ${env.CRON_SECRET}` },
     });
     ctx.waitUntil(
-      Promise.resolve(vinext.fetch(request, env as never, ctx as never))
+      Promise.resolve(explorerKV.run(env.EXPLORER_KV, () => vinext.fetch(request, env as never, ctx as never)))
         .then(async (res: Response) => console.log("[cron]", path, res.status, (await res.text()).slice(0, 500)))
         .catch((err: unknown) => console.error("[cron]", path, "failed", err)),
     );
