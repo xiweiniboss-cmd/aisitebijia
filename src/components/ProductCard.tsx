@@ -1,7 +1,7 @@
 "use client";
 
 import { Move3d, RotateCcw, Wifi } from "lucide-react";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { BrandIcon } from "@/components/BrandIcon";
 import type { cardData } from "./cardData";
 import { formatCurrency, formatRelativeTime } from "@/lib/utils";
@@ -32,7 +32,23 @@ function withinTapDistance(e: PointerEvent<HTMLDivElement>, d: Drag) {
   return Math.hypot(e.clientX - d.left, e.clientY - d.top) <= tapDistance;
 }
 
-export function CardFace({ product }: { product: CardProduct }) {
+type CardLabel = Pick<CardProduct, "platform" | "displayName">;
+
+export function CardSurfaces({ product, children }: { product: CardLabel; children: ReactNode }) {
+  return (
+    <>
+      <CardFace product={product} />
+      {[-3, -2, -1, 0, 1, 2, 3].map((z) => (
+        <i key={z} className="pass-layer" style={{ transform: `var(--pose) translateZ(${z}px)` }} />
+      ))}
+      <i className="pass-edge edge-left" /><i className="pass-edge edge-right" />
+      <i className="pass-edge edge-top" /><i className="pass-edge edge-bottom" />
+      <div className="pass-face pass-back">{children}</div>
+    </>
+  );
+}
+
+export function CardFace({ product }: { product: CardLabel }) {
   return (
     <div className="pass-face pass-front">
       <svg className="pass-chip" viewBox="0 0 40 30" fill="none" stroke="currentColor">
@@ -197,18 +213,12 @@ export function ProductCard({ product, nextTier }: {
         onPointerCancel={finish} onLostPointerCapture={finish}
       >
         <div className="pass-solid" ref={solid} aria-hidden="true">
-          <CardFace product={product} />
-          {[-3, -2, -1, 0, 1, 2, 3].map((z) => (
-            <i key={z} className="pass-layer" style={{ transform: `var(--pose) translateZ(${z}px)` }} />
-          ))}
-          <i className="pass-edge edge-left" /><i className="pass-edge edge-right" />
-          <i className="pass-edge edge-top" /><i className="pass-edge edge-bottom" />
-          <div className="pass-face pass-back">
+          <CardSurfaces product={product}>
             <strong>{product.displayName}</strong>
             <div><span>有货最低价</span><b>{formatCurrency(product.lowestPrice, product.currency)}</b></div>
             <div>有货 {product.inStockCount}　渠道 {product.offerCount}</div>
             <small suppressHydrationWarning>最近更新　{formatRelativeTime(product.latestSeenAt)}</small>
-          </div>
+          </CardSurfaces>
         </div>
         {nextTier && <span className="pass-next" aria-hidden="true">点击看 {nextTier.name}</span>}
         <span className="sr-only" id={instructions}>
