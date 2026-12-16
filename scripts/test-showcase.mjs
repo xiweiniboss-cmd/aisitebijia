@@ -63,7 +63,11 @@ async function slowHome(path, url) {
   try {
     await page.goto(origin + url, { waitUntil: "domcontentloaded" });
     await page.waitForSelector(".intro-card");
+    await page.waitForSelector(".showcase-intro[data-managed]");
+    // A synthetic scroll models restoration without a user gesture.
+    await page.evaluate(() => window.scrollTo(0, 1));
     await page.waitForTimeout(4400);
+    assert.ok(await page.locator(".intro-wait").isVisible());
     assert.ok(await page.locator('.showcase-intro[data-phase="opening"]').isVisible());
     assert.equal(await page.evaluate(() => window.landings), 0);
   } finally {
@@ -72,6 +76,21 @@ async function slowHome(path, url) {
   await page.waitForSelector(".showcase-intro", { state: "detached", timeout: 8000 });
   assert.equal(await page.evaluate(() => window.landings), 1);
   assert.ok(await page.locator('[data-home-ready="true"]').isVisible());
+  await page.close();
+}
+
+async function anchoredHome() {
+  const page = await browser.newPage();
+  await page.addInitScript(() => {
+    window.turns = 0;
+    document.addEventListener("animationstart", event => {
+      if (event.animationName === "showcase-turn") window.turns++;
+    });
+  });
+  await page.goto(origin + "/#catalog");
+  await page.waitForSelector('[data-home-ready="true"]');
+  assert.equal(await page.evaluate(() => window.turns), 0);
+  assert.ok(await page.locator(".showcase-intro").isHidden());
   await page.close();
 }
 
@@ -128,8 +147,11 @@ async function desktop() {
   await page.mouse.up();
   assert.equal(await side(), "背面");
   assert.ok(await back.isVisible() && !await front.isVisible());
+  const turns = await page.evaluate(() => window.introStarts.length);
   await page.getByText("返回首页", { exact: true }).click();
   await page.waitForSelector(".catalog-table");
+  assert.ok(await page.locator(".showcase-intro").isHidden());
+  assert.equal(await page.evaluate(() => window.introStarts.length), turns);
   assert.equal(new URL(page.url()).searchParams.get("view"), "table");
   await page.close();
 }
@@ -193,6 +215,7 @@ try {
   await (await openHome({ reducedMotion: "reduce" })).close();
   await slowHome("**/api/offers?*", "/?scope=offers");
   await slowHome("**/pet/si.webp", "/");
+  await anchoredHome();
   await desktop();
   await mobile();
   assert.deepEqual(errors, []);

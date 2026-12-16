@@ -29,7 +29,9 @@ export default function RootLayout({
         {/* Browsers ignore manifests streamed into the body on dynamic product pages. */}
         <link rel="manifest" href="/manifest.webmanifest" />
         <meta name="apple-mobile-web-app-title" content="可乐AI比价" />
+        {/* Gate the SSR intro before first paint, including history restores and anchor links. */}
         <script dangerouslySetInnerHTML={{ __html:
+          'if(location.pathname==="/"&&!location.hash&&performance.getEntriesByType("navigation")[0]?.type!=="back_forward")document.documentElement.dataset.homeIntro="pending";' +
           'try{const skin=localStorage.getItem("kele-skin");if(skin==="dark"||skin==="si")document.documentElement.dataset.skin=skin}catch{}'
         }} />
       </head>

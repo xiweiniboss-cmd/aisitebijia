@@ -55,14 +55,20 @@ async function waitForArtwork(home: HTMLElement, signal: AbortSignal) {
 export function ShowcaseIntro() {
   const stage = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<"opening" | "reveal" | "done">("opening");
+  const [waiting, setWaiting] = useState(false);
   const done = phase === "done";
 
   useEffect(() => {
     const node = stage.current;
-    if (!node) return;
+    const root = document.documentElement;
+    if (!node) {
+      delete root.dataset.homeIntro;
+      return;
+    }
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const skip = () => setPhase("done");
-    if (motion.matches || window.scrollY || location.hash) {
+    // Don't revive a curtain that the pre-paint gate or CSS failsafe hid.
+    if (motion.matches || !root.dataset.homeIntro || getComputedStyle(node).visibility === "hidden") {
       queueMicrotask(skip);
       return;
     }
@@ -70,25 +76,56 @@ export function ShowcaseIntro() {
     const controller = new AbortController();
     const { signal } = controller;
     node.dataset.managed = "true";
-    for (const type of ["pointerdown", "keydown", "scroll"]) {
-      window.addEventListener(type, skip, { signal });
-    }
+    // Scroll restoration and layout changes also fire scroll events. Only
+    // intentional input should be able to interrupt a running sequence.
+    node.addEventListener("click", skip, { signal });
+    let touchY = 0;
+    node.addEventListener("touchstart", (event) => {
+      touchY = event.touches[0].clientY;
+    }, { passive: true, signal });
+    node.addEventListener("touchmove", (event) => {
+      if (event.touches.length === 1 && Math.abs(event.touches[0].clientY - touchY) > 24) skip();
+    }, { passive: true, signal });
+    window.addEventListener("wheel", (event) => {
+      if (Math.abs(event.deltaY) >= 8) skip();
+    }, { passive: true, signal });
+    window.addEventListener("keydown", (event) => {
+      if (["Escape", "Enter", " ", "Tab", "PageDown", "ArrowDown"].includes(event.key)) skip();
+    }, { signal });
     motion.addEventListener("change", skip, { signal });
 
+    let hintTimer: number | undefined;
     async function reveal(stage: HTMLDivElement) {
       const turn = stage.querySelector(".intro-card")?.getAnimations()[0];
-      const home = await waitForHome(signal);
+      const ready = waitForHome(signal).then(async (home) => {
+        if (signal.aborted) return home;
+        if (home.hasAttribute("data-home-error")) skip();
+        else await waitForArtwork(home, signal);
+        return home;
+      });
+
+      await turn?.finished.catch(() => {});
       if (signal.aborted) return;
-      if (home.hasAttribute("data-home-error")) return skip();
-      await Promise.all([turn?.finished.catch(() => {}), waitForArtwork(home, signal)]);
-      if (signal.aborted) return;
+      // Avoid mounting a one-frame loading message when the page is already
+      // ready. Once shown, give it time to be read before fading it out.
+      let minimum: Promise<void> | undefined;
+      hintTimer = window.setTimeout(() => {
+        setWaiting(true);
+        minimum = new Promise(resolve => window.setTimeout(resolve, 800));
+      }, 350);
+      const home = await ready;
+      window.clearTimeout(hintTimer);
+      await minimum;
+      if (signal.aborted || home.hasAttribute("data-home-error")) return;
       // Read the final geometry only once. Animate the transform, never layout.
       const grip = home.querySelector(".exhibit .pass-grip");
       const card = stage.querySelector(".intro-flight");
       if (grip && card) {
         const target = grip.getBoundingClientRect();
         const start = card.getBoundingClientRect();
-        if (target.width && start.width) {
+        // A reload may restore the catalog halfway down the page. Fade in
+        // place instead of sending the card to an off-screen destination.
+        if (target.width && start.width && target.top >= 0 && target.bottom <= innerHeight) {
           stage.style.setProperty("--dx", (target.left + target.width / 2 - innerWidth / 2) + "px");
           stage.style.setProperty("--dy", (target.top + target.height / 2 - innerHeight / 2) + "px");
           stage.style.setProperty("--ratio", String(target.width / start.width));
@@ -97,7 +134,11 @@ export function ShowcaseIntro() {
       setPhase("reveal");
     }
     void reveal(node);
-    return () => controller.abort();
+    return () => {
+      window.clearTimeout(hintTimer);
+      controller.abort();
+      if (!node.isConnected) delete root.dataset.homeIntro;
+    };
   }, [done]);
 
   if (done) return null;
@@ -116,7 +157,7 @@ export function ShowcaseIntro() {
             </div>
           </div>
         </div>
-        {phase === "opening" && <span className="intro-wait">正在加载… 点击跳过</span>}
+        {waiting && <span className="intro-wait">正在加载… 点击跳过</span>}
       </div>
     </div>
   );

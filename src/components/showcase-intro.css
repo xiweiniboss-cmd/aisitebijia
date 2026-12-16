@@ -1,7 +1,7 @@
 .showcase-intro { display: none }
 
 @media (prefers-reduced-motion: no-preference) {
-  .showcase-intro {
+  html[data-home-intro] .showcase-intro {
     display: block;
     position: fixed;
     inset: 0;
@@ -28,7 +28,12 @@
     opacity: 0;
   }
 
-  .showcase-intro .pass-view { padding: 0; z-index: 1; perspective: 950px }
+  .showcase-intro .pass-view {
+    padding: 0;
+    z-index: 1;
+    perspective: 950px;
+    animation: showcase-ignite .85s ease-out both;
+  }
   .intro-flight {
     width: min(58vw, 348px);
     aspect-ratio: 1.63;
@@ -58,9 +63,6 @@
     100% { transform: rotateX(10deg) rotateY(341deg) rotateZ(-8deg) scale(1) }
   }
 
-  .showcase-intro[data-phase="opening"] .pass-view {
-    animation: showcase-ignite .85s ease-out both;
-  }
   @keyframes showcase-ignite { from { opacity: 0 } to { opacity: 1 } }
 
   .intro-wait {
@@ -69,13 +71,22 @@
     color: #c5ebe6;
     font-size: 14px;
     opacity: 0;
-    animation: intro-breathe 1.25s var(--turn) ease-in-out infinite alternate;
+    transition: opacity .2s ease;
   }
-  @keyframes intro-breathe { from { opacity: .42 } to { opacity: 1 } }
+  .showcase-intro[data-phase="opening"] .intro-wait {
+    opacity: .86;
+    animation: intro-hint .2s ease-out;
+  }
+  @keyframes intro-hint { from { opacity: 0 } }
 
   .showcase-intro[data-phase="opening"] { pointer-events: auto; cursor: pointer }
   .showcase-intro[data-phase="reveal"]::before { animation: intro-curtain var(--landing) both }
   .showcase-intro[data-phase="reveal"]::after { animation: showcase-reveal var(--landing) both }
+  /* Keep the 3D parent opaque so the browser never flattens both faces
+     into one layer during the handoff to the interactive card. */
+  .showcase-intro[data-phase="reveal"] .pass-view {
+    animation: intro-transfer var(--landing) ease-in-out both;
+  }
   .showcase-intro[data-phase="reveal"] .intro-flight {
     animation: showcase-land var(--landing) cubic-bezier(.32, 0, .18, 1) both;
   }
@@ -91,14 +102,16 @@
   @keyframes showcase-land {
     0% { transform: none }
     60%, 100% { transform: translate3d(var(--dx, 0px), var(--dy, 0px), 0) scale(var(--ratio, 1)) }
-    64% { opacity: 1 }
+  }
+  @keyframes intro-transfer {
+    0%, 64% { opacity: 1 }
     96%, 100% { opacity: 0 }
   }
 
   /* Pause decorative work behind the opaque curtain. */
-  .showcase-intro[data-phase="opening"] ~ .explorer .si-breeze span,
-  .showcase-intro[data-phase="opening"] ~ .explorer :is(.pass-solid, .exhibit-wing, .si-breeze span)::before,
-  .showcase-intro[data-phase="opening"] ~ .explorer :is(.pass-solid, .exhibit-wing, .si-breeze span)::after {
+  html[data-home-intro] .showcase-intro[data-phase="opening"] ~ .explorer .si-breeze span,
+  html[data-home-intro] .showcase-intro[data-phase="opening"] ~ .explorer :is(.pass-solid, .exhibit-wing, .si-breeze span)::before,
+  html[data-home-intro] .showcase-intro[data-phase="opening"] ~ .explorer :is(.pass-solid, .exhibit-wing, .si-breeze span)::after {
     animation-play-state: paused;
   }
 }
