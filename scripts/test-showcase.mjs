@@ -21,6 +21,16 @@ async function openHome(options) {
   });
   await page.addInitScript(() => {
     window.introStarts = [];
+    window.introPrices = [];
+    // Only sample the back when it actually faces the viewer.
+    function sampleBack() {
+      const card = document.querySelector(".intro-card");
+      if (card && new DOMMatrix(getComputedStyle(card).transform).m33 < -.95) {
+        window.introPrices.push(card.querySelector(".pass-back b")?.textContent);
+      }
+      if (!window.introStarts.length || card) requestAnimationFrame(sampleBack);
+    }
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) requestAnimationFrame(sampleBack);
     document.addEventListener("animationstart", (event) => {
       if (event.animationName === "showcase-turn") {
         window.introStarts.push(getComputedStyle(event.target.querySelector(".pass-back")).visibility);
@@ -32,6 +42,12 @@ async function openHome(options) {
   await page.waitForSelector(".showcase-intro", { state: "detached", timeout: 6500 });
   assert.deepEqual(await page.evaluate(() => window.introStarts),
     options.reducedMotion === "reduce" ? [] : ["visible"]);
+  if (options.reducedMotion !== "reduce") {
+    const prices = await page.evaluate(() => window.introPrices);
+    const expected = await page.locator(".exhibit .pass-back b").textContent();
+    assert.ok(prices.length > 1 && prices.every(price => price && price === expected),
+      "the entire visible back must show the same price as the interactive card");
+  }
   return page;
 }
 
