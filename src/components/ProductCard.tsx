@@ -7,7 +7,7 @@ import type { cardData } from "./cardData";
 import { formatCurrency, formatRelativeTime } from "@/lib/utils";
 import "./product-card.css";
 
-type CardProduct = ReturnType<typeof cardData>;
+export type CardProduct = ReturnType<typeof cardData>;
 
 const initial = { x: 10, y: -19 };
 const tapDistance = 6;
@@ -44,6 +44,17 @@ export function CardSurfaces({ product, children }: { product: CardLabel; childr
       <i className="pass-edge edge-left" /><i className="pass-edge edge-right" />
       <i className="pass-edge edge-top" /><i className="pass-edge edge-bottom" />
       <div className="pass-face pass-back">{children}</div>
+    </>
+  );
+}
+
+export function CardQuote({ product }: { product: CardProduct }) {
+  return (
+    <>
+      <strong>{product.displayName}</strong>
+      <div><span>有货最低价</span><b>{formatCurrency(product.lowestPrice, product.currency)}</b></div>
+      <div>有货 {product.inStockCount}　渠道 {product.offerCount}</div>
+      <small suppressHydrationWarning>最近更新　{formatRelativeTime(product.latestSeenAt)}</small>
     </>
   );
 }
@@ -214,10 +225,7 @@ export function ProductCard({ product, nextTier }: {
       >
         <div className="pass-solid" ref={solid} aria-hidden="true">
           <CardSurfaces product={product}>
-            <strong>{product.displayName}</strong>
-            <div><span>有货最低价</span><b>{formatCurrency(product.lowestPrice, product.currency)}</b></div>
-            <div>有货 {product.inStockCount}　渠道 {product.offerCount}</div>
-            <small suppressHydrationWarning>最近更新　{formatRelativeTime(product.latestSeenAt)}</small>
+            <CardQuote product={product} />
           </CardSurfaces>
         </div>
         {nextTier && <span className="pass-next" aria-hidden="true">点击看 {nextTier.name}</span>}

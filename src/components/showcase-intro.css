@@ -8,7 +8,7 @@
     z-index: 100;
     overflow: hidden;
     pointer-events: none;
-    --turn: 2.35s;
+    --turn: 1.65s;
     --landing: 1.25s;
   }
 
@@ -42,6 +42,14 @@
     transform-style: preserve-3d;
   }
 
+  .showcase-intro[data-phase="opening"] .intro-flight {
+    animation: showcase-lift .7s ease-out both;
+  }
+  @keyframes showcase-lift {
+    from { transform: rotateX(12deg) rotateY(-49deg) scale(.66) }
+    to { transform: none }
+  }
+
   /* The two faces are painted once and rotated together. */
   .intro-card {
     position: absolute;
@@ -50,6 +58,7 @@
     transform: rotateX(10deg) rotateY(-19deg) rotateZ(-8deg);
     animation: showcase-turn var(--turn) cubic-bezier(.38, 0, .45, 1) both;
   }
+  .intro-card[data-quoted="false"] { animation-play-state: paused }
   .intro-card .pass-face {
     --pass-glow: 0 0 26px #37fbdc63;
     will-change: transform;
@@ -58,8 +67,8 @@
   .intro-card .pass-back { transform: rotateY(180deg) translateZ(1px) }
 
   @keyframes showcase-turn {
-    0%, 6% { transform: rotateX(15deg) rotateY(-54deg) rotateZ(-8deg) scale(.76) }
-    38% { transform: rotateX(4deg) rotateY(-5deg) rotateZ(-8deg) scale(1.16) }
+    0% { transform: rotateX(4deg) rotateY(-5deg) rotateZ(-8deg) scale(1.12) }
+    25%, 75% { transform: rotateX(0deg) rotateY(180deg) rotateZ(0deg) scale(1.18) }
     100% { transform: rotateX(10deg) rotateY(341deg) rotateZ(-8deg) scale(1) }
   }
 

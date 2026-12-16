@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CardFace } from "./ProductCard";
+import { CardFace, CardQuote, type CardProduct } from "./ProductCard";
 import "./showcase-intro.css";
 
 function decodeBackground(src: string) {
@@ -52,7 +52,8 @@ async function waitForArtwork(home: HTMLElement, signal: AbortSignal) {
   ]);
 }
 
-export function ShowcaseIntro() {
+export function ShowcaseIntro({ firstCard }: { firstCard: Promise<CardProduct | null> }) {
+  const [product, setProduct] = useState<CardProduct | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<"opening" | "reveal" | "done">("opening");
   const [waiting, setWaiting] = useState(false);
@@ -96,6 +97,7 @@ export function ShowcaseIntro() {
 
     let hintTimer: number | undefined;
     async function reveal(stage: HTMLDivElement) {
+      const lift = stage.querySelector(".intro-flight")?.getAnimations()[0];
       const turn = stage.querySelector(".intro-card")?.getAnimations()[0];
       const ready = waitForHome(signal).then(async (home) => {
         if (signal.aborted) return home;
@@ -104,16 +106,22 @@ export function ShowcaseIntro() {
         return home;
       });
 
-      await turn?.finished.catch(() => {});
-      if (signal.aborted) return;
+      // Keep the front in view until the same quote as the first live card
+      // is available. React commits the price and resumes the turn together.
+      const flip = Promise.all([firstCard, lift?.finished.catch(() => {})]).then(async ([first]) => {
+        if (signal.aborted) return;
+        if (!first) return skip();
+        setProduct(first);
+        await turn?.finished.catch(() => {});
+      });
       // Avoid mounting a one-frame loading message when the page is already
       // ready. Once shown, give it time to be read before fading it out.
       let minimum: Promise<void> | undefined;
       hintTimer = window.setTimeout(() => {
         setWaiting(true);
         minimum = new Promise(resolve => window.setTimeout(resolve, 800));
-      }, 350);
-      const home = await ready;
+      }, 2700);
+      const [home] = await Promise.all([ready, flip]);
       window.clearTimeout(hintTimer);
       await minimum;
       if (signal.aborted || home.hasAttribute("data-home-error")) return;
@@ -139,7 +147,7 @@ export function ShowcaseIntro() {
       controller.abort();
       if (!node.isConnected) delete root.dataset.homeIntro;
     };
-  }, [done]);
+  }, [done, firstCard]);
 
   if (done) return null;
   return (
@@ -147,13 +155,12 @@ export function ShowcaseIntro() {
       onAnimationEnd={(event) => {
         if (event.animationName === "showcase-land") setPhase("done");
       }}>
-      <div className="pass-view" data-platform="ChatGPT">
+      <div className="pass-view" data-platform={product?.platform ?? "ChatGPT"}>
         <div className="intro-flight">
-          <div className="intro-card">
-            <CardFace product={{ platform: "ChatGPT", displayName: "ChatGPT Plus 正价代充" }} />
+          <div className="intro-card" data-quoted={Boolean(product)}>
+            <CardFace product={product ?? { platform: "ChatGPT", displayName: "可乐AI比价" }} />
             <div className="pass-face pass-back">
-              <strong>可乐AI比价</strong>
-              <div>AI 订阅，一站比价</div>
+              {product && <CardQuote product={product} />}
             </div>
           </div>
         </div>
