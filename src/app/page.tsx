@@ -28,7 +28,7 @@ export default function Home() {
 
 async function HomeQuotes() {
   const data = await getExplorerData();
-  if (!data) return <main role="alert">报价数据暂时无法加载，请稍后刷新</main>;
+  if (!data) return <main role="alert" data-home-error="">报价数据暂时无法加载，请稍后刷新</main>;
 
   return <PriceExplorer data={data} />;
 }

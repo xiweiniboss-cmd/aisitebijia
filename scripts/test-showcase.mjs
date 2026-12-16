@@ -45,6 +45,36 @@ async function center(page) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2, width: box.width };
 }
 
+// Keep a request pending beyond the original four-second timeout. A slow
+// response must keep the card visible, then trigger exactly one landing.
+async function slowHome(path, url) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const gate = Promise.withResolvers();
+  await page.route(path, async route => {
+    await gate.promise;
+    await route.continue();
+  });
+  await page.addInitScript(() => {
+    window.landings = 0;
+    document.addEventListener("animationstart", event => {
+      if (event.animationName === "showcase-land") window.landings++;
+    });
+  });
+  try {
+    await page.goto(origin + url, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".intro-card");
+    await page.waitForTimeout(4400);
+    assert.ok(await page.locator('.showcase-intro[data-phase="opening"]').isVisible());
+    assert.equal(await page.evaluate(() => window.landings), 0);
+  } finally {
+    gate.resolve();
+  }
+  await page.waitForSelector(".showcase-intro", { state: "detached", timeout: 8000 });
+  assert.equal(await page.evaluate(() => window.landings), 1);
+  assert.ok(await page.locator('[data-home-ready="true"]').isVisible());
+  await page.close();
+}
+
 async function desktop() {
   const page = await openHome({ viewport: { width: 1440, height: 960 } });
   await fit(page);
@@ -161,6 +191,8 @@ async function mobile() {
 
 try {
   await (await openHome({ reducedMotion: "reduce" })).close();
+  await slowHome("**/api/offers?*", "/?scope=offers");
+  await slowHome("**/pet/si.webp", "/");
   await desktop();
   await mobile();
   assert.deepEqual(errors, []);

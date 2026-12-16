@@ -1,104 +1,104 @@
-.showcase-intro.exhibit { display: none }
-
-@property --showcase-radius {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-
-@property --showcase-turn {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
+.showcase-intro { display: none }
 
 @media (prefers-reduced-motion: no-preference) {
-  .showcase-intro.exhibit {
-    --intro-time: 3.6s;
-    --stage-x: 50vw;
-    --stage-y: 50svh;
-    --stage-width: min(58vw, 348px);
+  .showcase-intro {
     display: block;
     position: fixed;
     inset: 0;
-    height: auto;
-    margin: 0;
     z-index: 100;
+    overflow: hidden;
     pointer-events: none;
-    visibility: hidden;
-    animation: showcase-lifetime var(--intro-time);
+    --turn: 2.35s;
+    --landing: 1.25s;
   }
 
-  @keyframes showcase-lifetime {
-    from, to { visibility: visible }
-  }
+  /* If hydration fails, CSS still uncovers the server-rendered page. */
+  .showcase-intro:not([data-managed]) { animation: intro-failsafe 0s 12s forwards }
+  @keyframes intro-failsafe { to { visibility: hidden } }
 
-  .showcase-intro::before {
+  .showcase-intro::before, .showcase-intro::after {
     content: "";
     position: absolute;
     inset: 0;
-    background: radial-gradient(circle at var(--stage-x) var(--stage-y),
-      transparent calc(var(--showcase-radius) * .32),
-      #05363340 calc(var(--showcase-radius) * .55),
-      #000 var(--showcase-radius));
-    animation: showcase-reveal var(--intro-time) linear;
+    background: black;
   }
 
-  .showcase-intro .intro-card {
-    position: absolute;
-    left: 50%;
-    top: 50%;
+  .showcase-intro::after {
+    background: radial-gradient(ellipse at center, #29f6d14d, #073b3870 25%, transparent 65%);
+    opacity: 0;
+  }
+
+  .showcase-intro .pass-view { padding: 0; z-index: 1; perspective: 950px }
+  .intro-flight {
     width: min(58vw, 348px);
     aspect-ratio: 1.63;
-    translate: -50% -50%;
-    animation: showcase-ignite var(--intro-time) cubic-bezier(.32, 0, .18, 1);
+    position: relative;
+    container-type: inline-size;
+    transform-style: preserve-3d;
   }
 
-  .showcase-intro .pass-solid {
-    --pose: rotateX(10deg) rotateY(calc(-19deg + var(--showcase-turn))) rotateZ(-8deg);
-    animation: showcase-turn var(--intro-time) cubic-bezier(.42, 0, .58, 1);
-    --glint: calc(48% + 44% * sin(var(--showcase-turn) - 19deg));
-    --particle-depth: calc(6px * cos(var(--showcase-turn) - 19deg));
+  /* The two faces are painted once and rotated together. */
+  .intro-card {
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+    transform: rotateX(10deg) rotateY(-19deg) rotateZ(-8deg);
+    animation: showcase-turn var(--turn) cubic-bezier(.38, 0, .45, 1) both;
   }
-
-  .showcase-intro .intro-card .pass-solid .pass-back { visibility: inherit }
+  .intro-card .pass-face {
+    --pass-glow: 0 0 26px #37fbdc63;
+    will-change: transform;
+  }
+  .intro-card .pass-front { transform: translateZ(1px) }
+  .intro-card .pass-back { transform: rotateY(180deg) translateZ(1px) }
 
   @keyframes showcase-turn {
-    0%, 33% { --showcase-turn: 0deg }
-    64%, 100% { --showcase-turn: 360deg }
+    0%, 6% { transform: rotateX(15deg) rotateY(-54deg) rotateZ(-8deg) scale(.76) }
+    38% { transform: rotateX(4deg) rotateY(-5deg) rotateZ(-8deg) scale(1.16) }
+    100% { transform: rotateX(10deg) rotateY(341deg) rotateZ(-8deg) scale(1) }
   }
 
-  @keyframes showcase-ignite {
-    0%, 64% { left: 50%; top: 50%; width: min(58vw, 348px) }
-    0%, 6% {
-      opacity: 0;
-      transform: perspective(850px) rotateY(-54deg) rotateX(15deg) scale(.76);
-      filter: brightness(.12);
-    }
-    25% {
-      opacity: 1;
-      transform: perspective(850px) rotateY(14deg) rotateX(-6deg) scale(1.16);
-      filter: brightness(1.12) drop-shadow(0 0 26px #37fbdc80);
-    }
-    33%, 64% {
-      transform: perspective(850px) rotateY(9deg) rotateX(-4deg) scale(1.13);
-      filter: brightness(1.05) drop-shadow(0 0 42px #37fbdc70);
-    }
-    85%, 100% {
-      left: var(--stage-x);
-      top: var(--stage-y);
-      width: var(--stage-width);
-      transform: none;
-      filter: none;
-    }
-    85% { opacity: 1 }
-    94%, 100% { opacity: 0 }
+  .showcase-intro[data-phase="opening"] .pass-view {
+    animation: showcase-ignite .85s ease-out both;
   }
+  @keyframes showcase-ignite { from { opacity: 0 } to { opacity: 1 } }
 
+  .intro-wait {
+    position: absolute;
+    top: calc(50% + min(25vw, 155px));
+    color: #c5ebe6;
+    font-size: 14px;
+    opacity: 0;
+    animation: intro-breathe 1.25s var(--turn) ease-in-out infinite alternate;
+  }
+  @keyframes intro-breathe { from { opacity: .42 } to { opacity: 1 } }
+
+  .showcase-intro[data-phase="opening"] { pointer-events: auto; cursor: pointer }
+  .showcase-intro[data-phase="reveal"]::before { animation: intro-curtain var(--landing) both }
+  .showcase-intro[data-phase="reveal"]::after { animation: showcase-reveal var(--landing) both }
+  .showcase-intro[data-phase="reveal"] .intro-flight {
+    animation: showcase-land var(--landing) cubic-bezier(.32, 0, .18, 1) both;
+  }
+  @keyframes intro-curtain {
+    0%, 32% { opacity: 1 }
+    100% { opacity: 0 }
+  }
   @keyframes showcase-reveal {
-    0%, 69% { visibility: visible; --showcase-radius: 0px; opacity: 1 }
-    79% { --showcase-radius: 32vmax; opacity: 1 }
-    90% { --showcase-radius: 84vmax; opacity: .84 }
-    100% { visibility: visible; --showcase-radius: 155vmax; opacity: 0 }
+    0% { opacity: 0; transform: scale(.1) }
+    46% { opacity: 1 }
+    100% { opacity: 0; transform: translate(var(--dx, 0px), var(--dy, 0px)) scale(2) }
+  }
+  @keyframes showcase-land {
+    0% { transform: none }
+    60%, 100% { transform: translate3d(var(--dx, 0px), var(--dy, 0px), 0) scale(var(--ratio, 1)) }
+    64% { opacity: 1 }
+    96%, 100% { opacity: 0 }
+  }
+
+  /* Pause decorative work behind the opaque curtain. */
+  .showcase-intro[data-phase="opening"] ~ .explorer .si-breeze span,
+  .showcase-intro[data-phase="opening"] ~ .explorer :is(.pass-solid, .exhibit-wing, .si-breeze span)::before,
+  .showcase-intro[data-phase="opening"] ~ .explorer :is(.pass-solid, .exhibit-wing, .si-breeze span)::after {
+    animation-play-state: paused;
   }
 }

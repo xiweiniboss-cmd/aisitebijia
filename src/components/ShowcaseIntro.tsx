@@ -1,73 +1,122 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CardSurfaces } from "./ProductCard";
+import { CardFace } from "./ProductCard";
 import "./showcase-intro.css";
 
-// This sibling of Suspense starts with the page shell. Streaming in the
-// quotes cannot restart the animation or replace the card mid-turn.
+function decodeBackground(src: string) {
+  const image = new Image();
+  image.src = src;
+  return image.decode();
+}
+
+// The initial shell and window.load can both precede client-side filters,
+// the all-offers request and the pet that changes the mobile card position.
+function waitForHome(signal: AbortSignal) {
+  return new Promise<HTMLElement>((resolve) => {
+    const observer = new MutationObserver(check);
+    function check() {
+      const home = document.querySelector<HTMLElement>('[data-home-ready="true"], [data-home-error]');
+      if (!home) return;
+      if (!home.hasAttribute("data-home-error") && document.readyState !== "complete") return;
+      observer.disconnect();
+      resolve(home);
+    }
+    observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ["data-home-ready"] });
+    signal.addEventListener("abort", () => observer.disconnect());
+    window.addEventListener("load", check, { once: true, signal });
+    check();
+  });
+}
+
+async function waitForArtwork(home: HTMLElement, signal: AbortSignal) {
+  const pet = new Promise<void>((resolve) => {
+    const observer = new MutationObserver(check);
+    function check() {
+      if (home.querySelector('[data-pet-pending], .si-area[data-ready="false"]')) return;
+      observer.disconnect();
+      resolve();
+    }
+    observer.observe(home, { childList: true, subtree: true, attributeFilter: ["data-ready"] });
+    signal.addEventListener("abort", () => observer.disconnect());
+    check();
+  });
+  const backgrounds = ["/card-etching.svg", "/showcase-orbit.svg"];
+  if (document.documentElement.dataset.skin === "si") {
+    backgrounds.push("/si-courtyard.webp", "/si-lake.webp", "/si-maple.svg");
+  }
+  const images = home.querySelectorAll<HTMLImageElement>(".explorer-nav img, .explorer-hero img");
+  await Promise.allSettled([
+    pet, document.fonts.ready, ...backgrounds.map(decodeBackground),
+    ...Array.from(images, (image) => image.decode()),
+  ]);
+}
+
 export function ShowcaseIntro() {
   const stage = useRef<HTMLDivElement>(null);
-  const [done, setDone] = useState(false);
+  const [phase, setPhase] = useState<"opening" | "reveal" | "done">("opening");
+  const done = phase === "done";
 
   useEffect(() => {
     const node = stage.current;
     if (!node) return;
-    const skip = () => setDone(true);
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (motion.matches || window.scrollY || location.hash || !node.getAnimations().length) {
+    const skip = () => setPhase("done");
+    if (motion.matches || window.scrollY || location.hash) {
       queueMicrotask(skip);
       return;
     }
 
-    // Aim at the actual showcase, including the space reserved for the pet.
-    // If the data is still loading the card simply fades out in the centre.
-    const observer = new ResizeObserver(aim);
-    function aim() {
-      if (!node) return;
-      const grip = document.querySelector(".explorer .exhibit .pass-grip");
-      if (!grip) return;
-      observer.observe(grip);
-      const box = grip.getBoundingClientRect();
-      if (!box.width) return;
-      node.style.setProperty("--stage-x", (box.left + box.width / 2) + "px");
-      node.style.setProperty("--stage-y", (box.top + box.height / 2) + "px");
-      node.style.setProperty("--stage-width", box.width + "px");
+    const controller = new AbortController();
+    const { signal } = controller;
+    node.dataset.managed = "true";
+    for (const type of ["pointerdown", "keydown", "scroll"]) {
+      window.addEventListener(type, skip, { signal });
     }
-    aim();
-    observer.observe(document.body);
-    window.addEventListener("resize", aim);
-    window.addEventListener("pointerdown", skip);
-    window.addEventListener("keydown", skip);
-    window.addEventListener("scroll", skip);
-    motion.addEventListener("change", skip);
-    const fallback = window.setTimeout(skip, 4000);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", aim);
-      window.removeEventListener("pointerdown", skip);
-      window.removeEventListener("keydown", skip);
-      window.removeEventListener("scroll", skip);
-      motion.removeEventListener("change", skip);
-      window.clearTimeout(fallback);
-    };
+    motion.addEventListener("change", skip, { signal });
+
+    async function reveal(stage: HTMLDivElement) {
+      const turn = stage.querySelector(".intro-card")?.getAnimations()[0];
+      const home = await waitForHome(signal);
+      if (signal.aborted) return;
+      if (home.hasAttribute("data-home-error")) return skip();
+      await Promise.all([turn?.finished.catch(() => {}), waitForArtwork(home, signal)]);
+      if (signal.aborted) return;
+      // Read the final geometry only once. Animate the transform, never layout.
+      const grip = home.querySelector(".exhibit .pass-grip");
+      const card = stage.querySelector(".intro-flight");
+      if (grip && card) {
+        const target = grip.getBoundingClientRect();
+        const start = card.getBoundingClientRect();
+        if (target.width && start.width) {
+          stage.style.setProperty("--dx", (target.left + target.width / 2 - innerWidth / 2) + "px");
+          stage.style.setProperty("--dy", (target.top + target.height / 2 - innerHeight / 2) + "px");
+          stage.style.setProperty("--ratio", String(target.width / start.width));
+        }
+      }
+      setPhase("reveal");
+    }
+    void reveal(node);
+    return () => controller.abort();
   }, [done]);
 
   if (done) return null;
   return (
-    <div className="showcase-intro exhibit" ref={stage} aria-hidden="true"
+    <div ref={stage} className="showcase-intro" data-phase={phase} aria-hidden="true"
       onAnimationEnd={(event) => {
-        if (event.animationName === "showcase-lifetime") setDone(true);
+        if (event.animationName === "showcase-land") setPhase("done");
       }}>
       <div className="pass-view" data-platform="ChatGPT">
-        <div className="intro-card">
-          <div className="pass-solid">
-            <CardSurfaces product={{ platform: "ChatGPT", displayName: "ChatGPT Plus 正价代充" }}>
+        <div className="intro-flight">
+          <div className="intro-card">
+            <CardFace product={{ platform: "ChatGPT", displayName: "ChatGPT Plus 正价代充" }} />
+            <div className="pass-face pass-back">
               <strong>可乐AI比价</strong>
               <div>AI 订阅，一站比价</div>
-            </CardSurfaces>
+            </div>
           </div>
         </div>
+        {phase === "opening" && <span className="intro-wait">正在加载… 点击跳过</span>}
       </div>
     </div>
   );

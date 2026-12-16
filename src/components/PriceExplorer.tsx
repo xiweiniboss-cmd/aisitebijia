@@ -147,7 +147,8 @@ export function PriceExplorer({ data }: { data: ExplorerData }) {
   const hrefFor = (slug: string) => productDetailHref(slug, explorerQueryString);
 
   return (
-    <div className="explorer">
+    <div className="explorer" data-home-ready={filtersRestored &&
+      (!showingOffers || (!offersLoading && Boolean(offerResponse || offersError)))}>
       <header className="explorer-nav">
         <div className="explorer-width">
           <Link href="/" aria-label="可乐AI比价 首页"><AppLogo /></Link>

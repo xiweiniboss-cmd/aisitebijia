@@ -16,9 +16,11 @@ export class OptionalSiPet extends Component {
   }
 
   render() {
-    if (!this.state.mounted || this.state.failed) return null;
+    if (this.state.failed) return null;
+    const pending = <span hidden data-pet-pending="" />;
+    if (!this.state.mounted) return pending;
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={pending}>
         <SiPet />
       </Suspense>
     );
