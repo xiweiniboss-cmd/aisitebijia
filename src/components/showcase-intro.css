@@ -1,7 +1,7 @@
 .showcase-intro { display: none }
 
 @media (prefers-reduced-motion: no-preference) {
-  html[data-home-intro] .showcase-intro {
+  :where(html[data-home-intro]) .showcase-intro {
     display: block;
     position: fixed;
     inset: 0;
