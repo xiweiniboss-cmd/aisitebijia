@@ -244,7 +244,7 @@ html[data-skin=si] :is(.explorer, .product-detail) {
   & .exhibit-info { gap: 12px; max-width: none; text-shadow: 0 1px 5px #120c13 }
   & .exhibit-info b { white-space: nowrap }
   & .exhibit-info a { border-color: var(--gold-line); padding-left: 12px }
-  & .exhibit-scene:not([data-intro=playing])::before { filter: sepia(1) saturate(3) }
+  & .exhibit-scene::before { filter: sepia(1) saturate(3) }
   & .exhibit-wing { filter: brightness(.83) saturate(.75) }
   & :is(.pass-tools,.exhibit-switch) { text-shadow: 0 1px 5px #120c13 }
   & .exhibit-switch button { background: #281d24c9; border-color: var(--gold-line) }

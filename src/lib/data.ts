@@ -8,6 +8,7 @@ import {
 import { inPriceRange, isAvailable, isOutOfStockListing, offerTimestamp } from "./offers";
 import { PLACEHOLDER_PRICES } from "../../scripts/lib/offer-rules.mjs";
 import { IMPORT_SOURCE_IDS, isImportedSourceId, NOT_IMPORTED_FILTER } from "./import-sources";
+import { EXPLORER_KEY, EXPLORER_TTL_SECONDS, explorerKV } from "./explorer-kv";
 import { readPublicData } from "./last-good";
 import { seedRawOffers, seedSources } from "./sample-data";
 import { getSupabaseServerClient } from "./supabase";
@@ -381,6 +382,17 @@ async function queryImportedOffers(
   });
 
   return { rows, total: count ?? rows.length };
+}
+
+// Only the authenticated sync job writes KV. A failed refresh leaves the
+// previous snapshot intact and never extends its lifetime.
+export async function publishExplorerSnapshot() {
+  const kv = explorerKV.getStore();
+  if (!kv) return;
+  const data = await readExplorerData();
+  if (data.configured) {
+    await kv.put(EXPLORER_KEY, JSON.stringify(data), { expirationTtl: EXPLORER_TTL_SECONDS });
+  }
 }
 
 export function getExplorerData() {

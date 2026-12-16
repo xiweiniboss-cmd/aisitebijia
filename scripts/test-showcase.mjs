@@ -7,6 +7,12 @@ const browser = await chromium.launch({ executablePath: process.argv[3] });
 const errors = [];
 const transform = (page) => page.locator(".pass-solid .pass-front").evaluate((node) => getComputedStyle(node).transform);
 
+async function waitForReset(page, expected) {
+  await page.waitForFunction((pose) =>
+    getComputedStyle(document.querySelector(".pass-solid .pass-front")).transform === pose,
+    expected, { timeout: 3000 });
+}
+
 async function openHome(options) {
   const page = await browser.newPage(options);
   page.on("pageerror", (error) => errors.push(error.message));
@@ -50,14 +56,13 @@ async function desktop() {
   assert.equal(await side(), "背面");
   assert.ok(await back.isVisible() && !await front.isVisible());
   await page.locator(".pass-tools button").click();
-  await page.waitForTimeout(420);
-  assert.equal(await transform(page), initial);
+  await waitForReset(page, initial);
 
   await grip.press("ArrowUp");
   await page.waitForTimeout(420);
   assert.notEqual(await transform(page), initial);
   await grip.press("Enter");
-  await page.waitForTimeout(420);
+  await grip.getByText("背面", { exact: true }).waitFor({ timeout: 3000 });
   assert.equal(await side(), "背面");
   const name = page.locator(".exhibit-info strong");
   const first = await name.textContent();
@@ -107,8 +112,7 @@ async function mobile() {
   assert.notEqual(await transform(page), released, "expected inertia after release");
   assert.equal(await page.evaluate(() => window.scrollY), 0);
   await page.locator(".pass-tools button").tap();
-  await page.waitForTimeout(420);
-  assert.equal(await transform(page), before);
+  await waitForReset(page, before);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await touch("touchStart", x, y);
   await touch("touchMove", x - 72, y + 20);
@@ -125,8 +129,9 @@ async function mobile() {
   assert.notEqual(await page.locator('.pass-grip [role="status"]').textContent(), "旋转中");
   const product = page.locator(".exhibit-info strong");
   const first = await product.textContent();
-  await touch("touchStart", 345, y);
-  await touch("touchMove", 286, y);
+  // Swipe on the left wing. The floating chat assistant occupies the right edge.
+  await touch("touchStart", 41, y);
+  await touch("touchMove", 100, y);
   await touch("touchEnd");
   await page.waitForTimeout(120);
   assert.notEqual(await product.textContent(), first);

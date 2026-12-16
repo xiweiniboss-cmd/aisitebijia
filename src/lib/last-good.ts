@@ -1,10 +1,12 @@
 import "server-only";
 
 import { after } from "next/server";
+import { EXPLORER_KEY, EXPLORER_TTL_SECONDS, explorerKV } from "./explorer-kv";
 import { isSupabaseConfigured } from "./env";
 
 const REFRESH_MS = 60_000;
 const MAX_FRESH_MS = 5 * 60_000;
+const MAX_EXPLORER_MS = EXPLORER_TTL_SECONDS * 1000;
 const refreshing = new Set<string>();
 const TTL_SECONDS = 6 * 60 * 60;
 // Filtered lists can be several MB each. Reserve the explorer separately so
@@ -58,6 +60,24 @@ async function readSnapshot<T extends Snapshot>(key: string): Promise<T | null> 
   } catch (error) {
     console.warn("Could not read last good quotes:", error);
   }
+  // A cold PoP can reuse the last cron result instead of scanning raw_offers.
+  const kv = key === "explorer" && explorerKV.getStore();
+  if (kv && (!latest || Date.parse(latest.generatedAt) <= Date.now() - MAX_FRESH_MS)) {
+    try {
+      const json = await kv.get(EXPLORER_KEY);
+      if (json) {
+        const shared = JSON.parse(json);
+        const age = Date.now() - Date.parse(shared?.generatedAt);
+        if (shared?.configured && Array.isArray(shared.products) && age >= 0 && age < MAX_EXPLORER_MS &&
+            (!latest || shared.generatedAt > latest.generatedAt)) {
+          remember(key, json);
+          latest = shared;
+        }
+      }
+    } catch (error) {
+      console.warn("Could not read homepage snapshot:", error);
+    }
+  }
   return latest && Date.parse(latest.generatedAt) > Date.now() - TTL_SECONDS * 1000 ? latest : null;
 }
 
@@ -74,14 +94,14 @@ export async function readPublicData<T extends Snapshot>(
     const snapshot = await readSnapshot<T>(key);
     if (snapshot) {
       const age = Date.now() - Date.parse(snapshot.generatedAt);
-      if (age >= 0 && age < MAX_FRESH_MS) {
+      if (age >= 0 && age < (key === "explorer" ? MAX_EXPLORER_MS : MAX_FRESH_MS)) {
         if (age >= REFRESH_MS && !refreshing.has(key)) {
           // Keep I/O in its originating Worker request. Other requests can
           // serve the snapshot without awaiting a cross-request promise.
           refreshing.add(key);
           after(refresh(key, read).finally(() => refreshing.delete(key)));
         }
-        return snapshot;
+        return age >= MAX_FRESH_MS ? { ...snapshot, stale: true } : snapshot;
       }
     }
   }

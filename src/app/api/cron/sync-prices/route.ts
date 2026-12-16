@@ -1,3 +1,4 @@
+import { publishExplorerSnapshot } from "@/lib/data";
 import { syncPriceAi } from "../../../../../scripts/lib/price-sync.mjs";
 
 export const runtime = "nodejs";
@@ -28,6 +29,9 @@ async function run(request: Request) {
   const force = new URL(request.url).searchParams.get("force") === "1";
   try {
     const result = await syncPriceAi({ supabaseUrl, serviceKey, force });
+    await publishExplorerSnapshot().catch((error) => {
+      console.error("[cron] Could not publish homepage snapshot:", error);
+    });
     return Response.json({ ok: true, priceai: result });
   } catch (error) {
     return Response.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, { status: 500 });
