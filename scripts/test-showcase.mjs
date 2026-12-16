@@ -19,9 +19,19 @@ async function openHome(options) {
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
+  await page.addInitScript(() => {
+    window.introStarts = [];
+    document.addEventListener("animationstart", (event) => {
+      if (event.animationName === "showcase-turn") {
+        window.introStarts.push(getComputedStyle(event.target.querySelector(".pass-back")).visibility);
+      }
+    });
+  });
   await page.goto(origin, { waitUntil: "load" });
   await page.waitForSelector(".listing");
-  await page.waitForTimeout(550);
+  await page.waitForSelector(".showcase-intro", { state: "detached", timeout: 6500 });
+  assert.deepEqual(await page.evaluate(() => window.introStarts),
+    options.reducedMotion === "reduce" ? [] : ["visible"]);
   return page;
 }
 
@@ -76,6 +86,7 @@ async function desktop() {
   assert.equal(new URL(page.url()).searchParams.get("view"), "table");
   await page.reload();
   await page.waitForSelector(".catalog-table");
+  await page.keyboard.press("Escape");
   await page.locator(".exhibit-info a").click();
   await page.waitForSelector(".product-stage");
   assert.equal(await page.locator("h1").textContent(), first);
@@ -149,6 +160,7 @@ async function mobile() {
 }
 
 try {
+  await (await openHome({ reducedMotion: "reduce" })).close();
   await desktop();
   await mobile();
   assert.deepEqual(errors, []);

@@ -1,0 +1,104 @@
+.showcase-intro.exhibit { display: none }
+
+@property --showcase-radius {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --showcase-turn {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .showcase-intro.exhibit {
+    --intro-time: 3.6s;
+    --stage-x: 50vw;
+    --stage-y: 50svh;
+    --stage-width: min(58vw, 348px);
+    display: block;
+    position: fixed;
+    inset: 0;
+    height: auto;
+    margin: 0;
+    z-index: 100;
+    pointer-events: none;
+    visibility: hidden;
+    animation: showcase-lifetime var(--intro-time);
+  }
+
+  @keyframes showcase-lifetime {
+    from, to { visibility: visible }
+  }
+
+  .showcase-intro::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at var(--stage-x) var(--stage-y),
+      transparent calc(var(--showcase-radius) * .32),
+      #05363340 calc(var(--showcase-radius) * .55),
+      #000 var(--showcase-radius));
+    animation: showcase-reveal var(--intro-time) linear;
+  }
+
+  .showcase-intro .intro-card {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: min(58vw, 348px);
+    aspect-ratio: 1.63;
+    translate: -50% -50%;
+    animation: showcase-ignite var(--intro-time) cubic-bezier(.32, 0, .18, 1);
+  }
+
+  .showcase-intro .pass-solid {
+    --pose: rotateX(10deg) rotateY(calc(-19deg + var(--showcase-turn))) rotateZ(-8deg);
+    animation: showcase-turn var(--intro-time) cubic-bezier(.42, 0, .58, 1);
+    --glint: calc(48% + 44% * sin(var(--showcase-turn) - 19deg));
+    --particle-depth: calc(6px * cos(var(--showcase-turn) - 19deg));
+  }
+
+  .showcase-intro .intro-card .pass-solid .pass-back { visibility: inherit }
+
+  @keyframes showcase-turn {
+    0%, 33% { --showcase-turn: 0deg }
+    64%, 100% { --showcase-turn: 360deg }
+  }
+
+  @keyframes showcase-ignite {
+    0%, 64% { left: 50%; top: 50%; width: min(58vw, 348px) }
+    0%, 6% {
+      opacity: 0;
+      transform: perspective(850px) rotateY(-54deg) rotateX(15deg) scale(.76);
+      filter: brightness(.12);
+    }
+    25% {
+      opacity: 1;
+      transform: perspective(850px) rotateY(14deg) rotateX(-6deg) scale(1.16);
+      filter: brightness(1.12) drop-shadow(0 0 26px #37fbdc80);
+    }
+    33%, 64% {
+      transform: perspective(850px) rotateY(9deg) rotateX(-4deg) scale(1.13);
+      filter: brightness(1.05) drop-shadow(0 0 42px #37fbdc70);
+    }
+    85%, 100% {
+      left: var(--stage-x);
+      top: var(--stage-y);
+      width: var(--stage-width);
+      transform: none;
+      filter: none;
+    }
+    85% { opacity: 1 }
+    94%, 100% { opacity: 0 }
+  }
+
+  @keyframes showcase-reveal {
+    0%, 69% { visibility: visible; --showcase-radius: 0px; opacity: 1 }
+    79% { --showcase-radius: 32vmax; opacity: 1 }
+    90% { --showcase-radius: 84vmax; opacity: .84 }
+    100% { visibility: visible; --showcase-radius: 155vmax; opacity: 0 }
+  }
+}
