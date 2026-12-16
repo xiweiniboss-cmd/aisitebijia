@@ -79,6 +79,17 @@ async function slowHome(path, url) {
   await page.close();
 }
 
+async function skipOpening() {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await page.goto(origin, { waitUntil: "commit" });
+  await page.waitForSelector('.showcase-intro[data-managed][data-phase="opening"]');
+  assert.ok(await page.evaluate(() => !!document.elementFromPoint(12, 42)?.closest(".showcase-intro")));
+  await page.touchscreen.tap(12, 42);
+  await page.waitForSelector(".showcase-intro", { state: "detached", timeout: 1500 });
+  assert.equal(new URL(page.url()).pathname, "/");
+  await page.close();
+}
+
 async function anchoredHome() {
   const page = await browser.newPage();
   await page.addInitScript(() => {
@@ -215,6 +226,7 @@ try {
   await (await openHome({ reducedMotion: "reduce" })).close();
   await slowHome("**/api/offers?*", "/?scope=offers");
   await slowHome("**/pet/si.webp", "/");
+  await skipOpening();
   await anchoredHome();
   await desktop();
   await mobile();
