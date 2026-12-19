@@ -1,6 +1,7 @@
 // Run against a local production build: node scripts/test-showcase.mjs http://localhost:3000 /path/to/chromium
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import { lifecycle } from "./test-showcase-lifecycle.mjs";
 
 const origin = process.argv[2] || "http://localhost:3000";
 const browser = await chromium.launch({ executablePath: process.argv[3] });
@@ -15,11 +16,16 @@ async function waitForReset(page, expected) {
 
 async function openHome(options) {
   const page = await browser.newPage(options);
+  const requests = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === "/api/offers") requests.push(request.url());
+  });
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
   await page.addInitScript(() => {
+    window.landings = 0;
     window.introStarts = [];
     window.introPrices = [];
     // Only sample the back when it actually faces the viewer.
@@ -32,6 +38,7 @@ async function openHome(options) {
     }
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) requestAnimationFrame(sampleBack);
     document.addEventListener("animationstart", (event) => {
+      if (event.animationName === "showcase-land") window.landings++;
       if (event.animationName === "showcase-turn") {
         window.introStarts.push(getComputedStyle(event.target.querySelector(".pass-back")).visibility);
       }
@@ -40,6 +47,9 @@ async function openHome(options) {
   await page.goto(origin, { waitUntil: "load" });
   await page.waitForSelector(".listing");
   await page.waitForSelector(".showcase-intro", { state: "detached", timeout: 6500 });
+  assert.deepEqual(requests, [], "the streamed homepage should not fetch a second quote");
+  assert.equal(await page.locator("html[data-home-intro]").count(), 0);
+  assert.equal(await page.evaluate(() => window.landings), options.reducedMotion === "reduce" ? 0 : 1);
   assert.deepEqual(await page.evaluate(() => window.introStarts),
     options.reducedMotion === "reduce" ? [] : ["visible"]);
   if (options.reducedMotion !== "reduce") {
@@ -66,7 +76,9 @@ async function center(page) {
 async function slowHome(path, url) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const gate = Promise.withResolvers();
+  let requests = 0;
   await page.route(path, async route => {
+    requests++;
     await gate.promise;
     await route.continue();
   });
@@ -90,8 +102,41 @@ async function slowHome(path, url) {
     gate.resolve();
   }
   await page.waitForSelector(".showcase-intro", { state: "detached", timeout: 8000 });
+  assert.equal(requests, 1);
   assert.equal(await page.evaluate(() => window.landings), 1);
   assert.ok(await page.locator('[data-home-ready="true"]').isVisible());
+  await page.close();
+}
+
+async function failedOffers(offline) {
+  const page = await browser.newPage();
+  page.on("pageerror", error => errors.push(error.message));
+  let requests = 0;
+  await page.route("**/api/offers?*", route => {
+    requests++;
+    return offline ? route.abort("internetdisconnected") : route.fulfill({ status: 500 });
+  });
+  await page.goto(origin + "/?scope=offers");
+  await page.waitForSelector('[data-home-ready="true"]', { timeout: 6000 });
+  await page.waitForSelector(".showcase-intro", { state: "detached", timeout: 6500 });
+  assert.equal(requests, 1);
+  assert.equal(await page.locator("html[data-home-intro]").count(), 0);
+  assert.ok(await page.locator(".exhibit .pass-grip").isVisible());
+  await page.close();
+}
+
+async function noHydration() {
+  const page = await browser.newPage();
+  await page.route("**/*.js*", route => route.abort());
+  await page.goto(origin);
+  const intro = page.locator(".showcase-intro:not([data-managed])");
+  await intro.waitFor({ state: "visible" });
+  assert.equal(await intro.evaluate(node => {
+    const guard = node.getAnimations().find(animation => animation.animationName === "intro-failsafe");
+    guard.finish();
+    return guard.effect.getTiming().delay;
+  }), 12000);
+  await intro.waitFor({ state: "hidden", timeout: 1000 });
   await page.close();
 }
 
@@ -239,9 +284,13 @@ async function mobile() {
 }
 
 try {
+  await lifecycle(browser);
   await (await openHome({ reducedMotion: "reduce" })).close();
   await slowHome("**/api/offers?*", "/?scope=offers");
   await slowHome("**/pet/si.webp", "/");
+  await failedOffers(false);
+  await failedOffers(true);
+  await noHydration();
   await skipOpening();
   await anchoredHome();
   await desktop();
