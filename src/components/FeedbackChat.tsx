@@ -9,7 +9,7 @@ export type ChatStatus = { presence: string; unread: number };
 type StatusBody = { ok?: boolean; adminOnline?: boolean; adminLastSeenMinutesAgo?: number | null; unreadUser?: number; exists?: boolean };
 let memory: Session | null = null;
 
-export function readSession(): Session | null {
+function readSession(): Session | null {
   try {
     const value = JSON.parse(localStorage.getItem(key) || "null");
     if (typeof value?.sessionId === "string" && typeof value.token === "string") return value;
@@ -17,7 +17,7 @@ export function readSession(): Session | null {
   return memory;
 }
 
-export function saveSession(value: Session | null) {
+function saveSession(value: Session | null) {
   memory = value;
   try {
     if (value) localStorage.setItem(key, JSON.stringify(value));

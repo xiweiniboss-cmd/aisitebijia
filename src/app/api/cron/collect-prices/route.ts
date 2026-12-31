@@ -1,3 +1,4 @@
+import { hasConsoleSession } from "@/lib/admin-session";
 import { recordCrawlLog } from "@/lib/crawl-log";
 import { loadTargets, runPriceCollection } from "../../../../../scripts/collect-prices.mjs";
 
@@ -14,7 +15,7 @@ export async function POST(request: Request) {
 }
 
 async function runCronCollection(request: Request) {
-  const authError = authorizeCronRequest(request);
+  const authError = await authorizeCronRequest(request);
   if (authError) return authError;
 
   const startedAt = new Date().toISOString();
@@ -69,9 +70,8 @@ async function runCronCollection(request: Request) {
   }
 }
 
-function authorizeCronRequest(request: Request) {
+async function authorizeCronRequest(request: Request) {
   const secret = process.env.CRON_SECRET;
-  const adminPassword = process.env.ADMIN_PASSWORD;
 
   if (!secret && process.env.NODE_ENV === "production") {
     return Response.json(
@@ -86,8 +86,9 @@ function authorizeCronRequest(request: Request) {
   const url = new URL(request.url);
   if (secret && url.searchParams.get("secret") === secret) return null;
 
-  const adminHeader = request.headers.get("x-admin-password");
-  if (adminPassword && adminHeader === adminPassword) return null;
+  if (request.method === "POST" && await hasConsoleSession(request)) return null;
+  const admin = process.env.ADMIN_PASSWORD;
+  if (admin && request.headers.get("x-admin-password") === admin) return null;
 
   return Response.json({ ok: false, message: "无权执行定时采集。" }, { status: 401 });
 }

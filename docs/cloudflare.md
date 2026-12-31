@@ -7,6 +7,17 @@
 - 部署：先 `npx cf auth login`（或设置 `CLOUDFLARE_API_TOKEN`），再 `npm run deploy:vinext`
 - 配置：`cloudflare.config.ts`（nodejs_compat、静态资源、Cron Trigger）；入口 `worker/index.ts`
 
+## 后台登录和本地验证
+
+`/admin` 先在服务端验证会话，再读取渠道、提交记录和采集日志。浏览器登录后使用有效期 8 小时的 HttpOnly Cookie，生产环境仅通过 HTTPS 发送。点击「退出」会清除当前浏览器的 Cookie。修改 `ADMIN_PASSWORD` 会使之前签发的会话失效。原有采集脚本可继续通过请求头提交凭据。
+
+在本地演示环境中运行以下检查。只使用测试值，避免连接生产数据库。
+
+1. 执行 `npm ci`、`npm run lint` 和 `npm test`。离线测试会模拟数据库异常，最后应看到三个测试组通过。
+2. 在已被 Git 忽略的 `.dev.vars` 中填写 `ADMIN_PASSWORD=local-fixture` 和独立的测试用 `CRON_SECRET`。执行 `npm run build:vinext`，再用 `npm run start:vinext -- --host 127.0.0.1` 启动本地预览。
+3. 在另一个终端执行 `node scripts/test-market.mjs http://127.0.0.1:4173 /usr/bin/chromium`，按实际安装位置替换 Chromium 路径。此测试调用本地登录、退出和只读接口，模拟渠道写入。可用相同参数运行 `scripts/test-search.mjs` 和 `scripts/test-showcase.mjs`。
+4. 切换构建工具后执行 `npm run typecheck`，它会重新生成 Next.js 路由类型。Next.js 和 vinext 会写入相同的 `.next/types/routes.d.ts`，请顺序执行构建。使用 `npm run build` 检查 Next.js 构建。
+
 ## 定时采集
 
 原 `vercel.json` 的 cron（每天 02:00 UTC 调 `/api/cron/collect-prices`）改为 Cloudflare Cron Trigger `0 2 * * *`，

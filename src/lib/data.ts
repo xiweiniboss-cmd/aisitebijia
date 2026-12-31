@@ -1,6 +1,7 @@
 import "server-only";
 
-import { listSubmissions, mapSourceRow } from "./admin";
+import { mapSourceRow } from "./admin";
+import { listSubmissions } from "./submissions";
 import {
   buildProductGroups, canonicalCatalog, compareGroups, compareOffers,
   emptyProductGroup, getCanonicalProduct, getOfferPriceMeta, resolveOfferProduct,
@@ -448,7 +449,7 @@ export async function getAdminSummary(): Promise<AdminSummary> {
   const [{ data, error }, pendingSubmissions] = await Promise.all([
     supabase
       .from("crawl_runs")
-      .select("*")
+      .select("id,source_id,source_name,mode,status,started_at,finished_at,success_count,failure_count,message")
       .order("started_at", { ascending: false })
       .limit(30),
     listSubmissions("pending").catch(() => []),
@@ -730,9 +731,5 @@ function mapCrawlRun(row: Record<string, unknown>): CrawlRun {
     successCount: Number(row.success_count || 0),
     failureCount: Number(row.failure_count || 0),
     message: row.message ? String(row.message) : null,
-    details:
-      row.details && typeof row.details === "object"
-        ? (row.details as Record<string, unknown>)
-        : null,
   };
 }

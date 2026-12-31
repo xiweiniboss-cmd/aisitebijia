@@ -157,7 +157,7 @@ export async function probeSource(options = {}) {
   }
 }
 
-export { loadTargets, selectTargets };
+export { loadTargets };
 
 if (isCli()) {
   const args = parseArgs(process.argv.slice(2));

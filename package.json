@@ -9,6 +9,8 @@
     "dev": "node_modules/node/bin/node node_modules/next/dist/bin/next dev --webpack",
     "build": "node_modules/node/bin/node node_modules/next/dist/bin/next build --webpack",
     "start": "node_modules/node/bin/node node_modules/next/dist/bin/next start",
+    "typecheck": "next typegen && tsc --noEmit --noUnusedLocals --noUnusedParameters",
+    "test": "node_modules/node/bin/node scripts/test-priceai.mjs && node_modules/node/bin/node scripts/test-public-reads.mjs && node_modules/node/bin/node scripts/test-submissions.mjs",
     "lint": "node_modules/node/bin/node node_modules/eslint/bin/eslint.js",
     "collect:prices": "node_modules/node/bin/node scripts/collect-prices.mjs",
     "collect:browser": "node_modules/node/bin/node scripts/collect-browser.mjs",

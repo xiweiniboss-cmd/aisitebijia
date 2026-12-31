@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { markSubmissionCollectorTodo } from "@/lib/admin";
+import { markSubmissionCollectorTodo } from "@/lib/submissions";
 import { reviewAction } from "@/lib/admin-action";
 
 const schema = z.object({

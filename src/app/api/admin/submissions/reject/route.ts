@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { rejectSubmission } from "@/lib/admin";
+import { rejectSubmission } from "@/lib/submissions";
 import { reviewAction } from "@/lib/admin-action";
 
 const schema = z.object({

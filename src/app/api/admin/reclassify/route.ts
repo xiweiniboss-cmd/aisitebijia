@@ -1,13 +1,12 @@
 import { canonicalCatalog, classifyOffer } from "@/lib/catalog";
-import { chunks, ensureCanonicalProducts, getAdminPasswordFromRequest } from "@/lib/admin";
-import { requireAdminPassword } from "@/lib/env";
+import { chunks, ensureCanonicalProducts } from "@/lib/admin";
+import { isAdminRequest, unauthorized } from "@/lib/admin-session";
 import { NOT_IMPORTED_FILTER } from "@/lib/import-sources";
 import { getSupabaseServerClient } from "@/lib/supabase";
 
 export async function POST(request: Request) {
+  if (!await isAdminRequest(request)) return unauthorized();
   try {
-    requireAdminPassword(getAdminPasswordFromRequest(request));
-
     const supabase = getSupabaseServerClient();
     if (!supabase) throw new Error("Supabase 尚未配置，无法重建分类。");
 

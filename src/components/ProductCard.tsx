@@ -34,7 +34,7 @@ function withinTapDistance(e: PointerEvent<HTMLDivElement>, d: Drag) {
 
 type CardLabel = Pick<CardProduct, "platform" | "displayName">;
 
-export function CardSurfaces({ product, children }: { product: CardLabel; children: ReactNode }) {
+function CardSurfaces({ product, children }: { product: CardLabel; children: ReactNode }) {
   return (
     <>
       <CardFace product={product} />

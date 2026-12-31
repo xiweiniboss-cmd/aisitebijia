@@ -124,7 +124,6 @@ export type CrawlRun = {
   successCount: number;
   failureCount: number;
   message?: string | null;
-  details?: Record<string, unknown> | null;
 };
 
 export type OfferInput = {
@@ -154,7 +153,6 @@ export type ChannelSubmission = {
   status: SubmissionStatus;
   reviewerNote: string | null;
   approvedSourceId: string | null;
-  submitterIp: string | null;
   createdAt: string;
   reviewedAt: string | null;
 };

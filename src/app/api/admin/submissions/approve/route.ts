@@ -1,6 +1,6 @@
 import { collectorKinds } from "../../../../../../scripts/lib/collectors.mjs";
 import { z } from "zod";
-import { approveSubmission } from "@/lib/admin";
+import { approveSubmission } from "@/lib/submissions";
 import { reviewAction } from "@/lib/admin-action";
 
 const schema = z.object({

@@ -1,11 +1,7 @@
 import { z } from "zod";
-import { getAdminPasswordFromRequest } from "./admin";
-import { requireAdminPassword } from "./env";
+import { isAdminRequest, unauthorized } from "./admin-session";
 
-// Review endpoints distinguish authorization and conflicts. Other admin writes
-// historically return 500 for all non-validation errors.
 function reviewStatus(message: string) {
-  if (message.includes("未授权")) return 401;
   if (message.includes("已被处理")) return 409;
   if (message.includes("不存在")) return 404;
   return 500;
@@ -18,9 +14,10 @@ export function adminAction<T>(
   errorStatus: (message: string) => number = () => 500,
 ) {
   return async (request: Request) => {
+    if (!await isAdminRequest(request)) return unauthorized();
+    const body = await request.json().catch(() => undefined);
     try {
-      requireAdminPassword(getAdminPasswordFromRequest(request));
-      const payload = schema.parse(await request.json());
+      const payload = schema.parse(body);
       return Response.json({ ok: true, ...await action(payload) });
     } catch (error) {
       const message = error instanceof Error ? error.message : fallback;

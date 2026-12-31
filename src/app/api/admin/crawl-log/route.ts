@@ -1,12 +1,11 @@
-import { getAdminPasswordFromRequest } from "@/lib/admin";
-import { crawlLogSchema, recordCrawlLog } from "@/lib/crawl-log";
-import { requireAdminOrCronPassword } from "@/lib/env";
+import { recordCrawlLog } from "@/lib/crawl-log";
+import { isAdminRequest, unauthorized } from "@/lib/admin-session";
 import { z } from "zod";
 
 export async function POST(request: Request) {
+  if (!await isAdminRequest(request, true)) return unauthorized();
   try {
-    requireAdminOrCronPassword(getAdminPasswordFromRequest(request));
-    const payload = crawlLogSchema.parse(await request.json());
+    const payload = await request.json().catch(() => null);
     return Response.json(await recordCrawlLog(payload));
   } catch (error) {
     return Response.json(

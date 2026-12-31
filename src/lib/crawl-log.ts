@@ -25,7 +25,7 @@ export const offerSchema = z.object({
   stockCount: z.number().int().nullable().optional(),
 });
 
-export const crawlLogSchema = z.object({
+const crawlLogSchema = z.object({
   sourceId: z.string().min(1).optional(),
   sourceName: z.string().min(1),
   sourceUrl: z.string().url(),
@@ -42,10 +42,10 @@ export const crawlLogSchema = z.object({
  * never has to fetch its own public URL (Workers cannot reliably call themselves over workers.dev).
  */
 export async function recordCrawlLog(input: unknown): Promise<{ ok: true; successCount: number }> {
+  const payload = crawlLogSchema.parse(input);
   const supabase = getSupabaseServerClient();
   if (!supabase) throw new Error("Supabase 尚未配置，无法保存采集结果。");
 
-  const payload = crawlLogSchema.parse(input);
   const startedAt = new Date().toISOString();
   const source = await upsertSource({
     id: payload.sourceId,
@@ -64,11 +64,11 @@ export async function recordCrawlLog(input: unknown): Promise<{ ok: true; succes
       productId: classifyOffer(offer.sourceTitle, { tags: offer.tags }).id,
     }))
     .map((offer) => ({
-    ...offer,
-    sourceId: offer.sourceId || payload.sourceId || source.id,
-    // An explicit stock count of 0 means out of stock even if the shop page still says in stock.
-    status: offer.stockCount === 0 ? ("out_of_stock" as const) : offer.status,
-  }));
+      ...offer,
+      sourceId: offer.sourceId || payload.sourceId || source.id,
+      // An explicit stock count of 0 means out of stock even if the shop page still says in stock.
+      status: offer.stockCount === 0 ? ("out_of_stock" as const) : offer.status,
+    }));
   const successCount = await upsertRawOffers(offers, { collectionMethod: payload.mode });
   const finishedAt = new Date().toISOString();
   const seenOfferIds = offers.map(rawOfferInputId);

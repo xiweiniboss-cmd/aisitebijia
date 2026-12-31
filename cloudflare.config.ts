@@ -16,6 +16,8 @@ export default defineConfig({
     triggers: [triggers.scheduled({ schedule: "0 2 * * *" }), triggers.scheduled({ schedule: "*/10 * * * *" })],
     env: {
       ASSETS: bindings.assets(),
+      ADMIN_PASSWORD: bindings.secret(),
+      CRON_SECRET: bindings.secret(),
       EXPLORER_KV: bindings.kv(),
       // Shared with the parse sites (live chat + rate counters). Schema lives in
       // xiweiniboss-cmd/allfeedback shared/migrations; this Worker never migrates it.

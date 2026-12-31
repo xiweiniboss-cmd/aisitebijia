@@ -1,4 +1,4 @@
-// Run against a local production build with demo data. All writes are mocked.
+// Run against a local production build with demo data. Use ADMIN_PASSWORD=local-fixture on the test server. Database writes are mocked.
 // node scripts/test-market.mjs http://localhost:4173 /path/to/chromium
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
@@ -21,6 +21,9 @@ async function openPage(width, path = "/") {
   });
   await page.route("**/api/**", (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname === "/api/admin/login" || (url.pathname === "/api/admin/submissions" && route.request().method() === "GET")) {
+      return route.continue();
+    }
     if (url.pathname.startsWith("/api/admin/") || url.pathname === "/api/submissions") {
       return route.fulfill({ json: { ok: true, submissions: [] } });
     }
@@ -184,8 +187,32 @@ async function checkMarket(width) {
 
 async function checkAdmin() {
   const page = await openPage(390, "/admin");
-  await page.locator("#admin-password").fill("local-fixture");
+  // Use Chromium's cookie handling for Secure cookies on loopback HTTP.
+  const readSubmissions = (query = "", client = true) => page.evaluate(async ({ query, client }) => {
+    const response = await fetch("/api/admin/submissions" + query, {
+      headers: client ? { "x-admin-client": "console" } : {},
+    });
+    return { status: response.status, cache: response.headers.get("cache-control") };
+  }, { query, client });
+  assert.equal((await readSubmissions()).status, 401);
+  const html = await page.content();
+  assert.ok(!html.includes("pendingSubmissions") && !html.includes("offerCountBySource"));
+  const password = page.locator("#admin-password");
+  await password.fill("wrong-fixture");
   await page.getByRole("button", { name: "解锁后台" }).click();
+  await page.getByText("后台密码不正确。").waitFor();
+  await password.fill(process.env.TEST_ADMIN_PASSWORD || "local-fixture");
+  await page.getByRole("button", { name: "解锁后台" }).click();
+  await page.getByRole("tablist").waitFor();
+  const cookie = (await page.context().cookies()).find((item) => item.name === "aisitebijia-admin");
+  assert.ok(cookie?.httpOnly && cookie.sameSite === "Strict");
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("ai-price-hub-admin")), null);
+  const response = await readSubmissions();
+  assert.equal(response.status, 200);
+  assert.match(response.cache, /no-store/);
+  assert.equal((await readSubmissions("", false)).status, 401);
+  assert.equal((await readSubmissions("?status=invalid")).status, 400);
+  await page.reload();
   await page.getByRole("tablist").waitFor();
   const tabs = page.getByRole("tab");
   assert.equal(await tabs.count(), 7);
@@ -196,6 +223,30 @@ async function checkAdmin() {
   }
   await tabs.last().press("Home");
   assert.equal(await tabs.first().getAttribute("aria-selected"), "true");
+
+  // Simulate one successful delete and one network interruption, without writing to the database.
+  await page.locator("#admin-tab-sources").click();
+  const checks = page.locator(".admin-source-row").getByRole("checkbox");
+  const count = await checks.count();
+  assert.ok(count >= 2);
+  await checks.nth(0).click();
+  await checks.nth(1).click();
+  let attempts = 0;
+  await page.route("**/api/admin/sources", (route) => {
+    assert.equal(route.request().method(), "DELETE");
+    assert.equal(route.request().headers()["x-admin-client"], "console");
+    assert.ok(!route.request().headers()["x-admin-password"]);
+    return ++attempts === 1 ? route.fulfill({ json: { ok: true } }) : route.abort();
+  });
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator(".admin-toolbar").getByRole("button", { name: "删除", exact: true }).click();
+  await page.getByText("批量删除完成：1/2 个渠道成功。").waitFor();
+  assert.equal(await checks.count(), count - 1);
+  assert.equal(await page.locator('.admin-source-row [aria-checked="true"]').count(), 1);
+  await page.getByRole("button", { name: "退出", exact: true }).click();
+  await password.waitFor();
+  assert.equal((await readSubmissions()).status, 401);
+  assert.ok(!(await page.context().cookies()).some((item) => item.name === "aisitebijia-admin"));
   await page.close();
 }
 

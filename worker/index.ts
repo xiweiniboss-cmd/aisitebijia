@@ -34,7 +34,7 @@ async function handleChat(request: Request, env: ChatEnv, pathname: string): Pro
   }
 }
 
-export default {
+const worker = {
   ...vinext,
   async fetch(request: Request, env: ChatEnv, ctx: ExecutionContext) {
     const { pathname } = new URL(request.url);
@@ -61,3 +61,5 @@ export default {
     );
   },
 };
+
+export default worker;

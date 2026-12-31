@@ -1,9 +1,8 @@
 import { stringMeta } from "@/lib/utils";
 import { z } from "zod";
 import { probeSource } from "../../../../../../scripts/collect-prices.mjs";
-import { recordSubmissionProbeResult } from "@/lib/admin";
+import { readPendingSubmission, recordSubmissionProbeResult } from "@/lib/submissions";
 import { reviewAction } from "@/lib/admin-action";
-import { getSupabaseServerClient } from "@/lib/supabase";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,27 +13,15 @@ const schema = z.object({
 });
 
 export const POST = reviewAction(schema, "试采集失败。", async (payload) => {
-  const supabase = getSupabaseServerClient();
-  if (!supabase) throw new Error("Supabase 尚未配置。");
-
-  const { data: submission, error } = await supabase
-    .from("channel_submissions")
-    .select("id,url,name,parsed_title,parsed_meta,status")
-    .eq("id", payload.id)
-    .maybeSingle();
-
-  if (error) throw error;
-  if (!submission) throw new Error("提交记录不存在。");
-  if (submission.status !== "pending") throw new Error("该提交已被处理。");
-
-  const meta = asRecord(submission.parsed_meta);
+  const { submission } = await readPendingSubmission(payload.id);
+  const meta = submission.parsedMeta;
   const sourceUrl = stringMeta(meta, "canonical_source_url") || submission.url;
   const result = await probeSource({
     sourceId: stringMeta(meta, "suggested_source_id") || undefined,
     sourceName:
       submission.name ||
       stringMeta(meta, "suggested_source_name") ||
-      submission.parsed_title ||
+      submission.parsedTitle ||
       undefined,
     sourceUrl,
     baseUrl: stringMeta(meta, "base_url") || undefined,
@@ -46,7 +33,3 @@ export const POST = reviewAction(schema, "试采集失败。", async (payload) =
 
   return { result, submission: updated };
 });
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-}
