@@ -48,7 +48,11 @@ async function checkMarket(width) {
   await search.fill("ChatGPT");
   await search.press("Enter");
   await page.locator(".catalog-active").waitFor();
-  assert.ok(await cards.count() < total);
+  // The filter chip updates before the deferred search results.
+  await page.waitForFunction((count) => {
+    const results = document.querySelectorAll(".listing").length;
+    return results > 0 && results < count;
+  }, total);
   await page.locator(".active-filter").first().click();
   await page.waitForFunction((count) => document.querySelectorAll(".listing").length === count, total);
 
@@ -56,6 +60,10 @@ async function checkMarket(width) {
   assert.ok(await page.locator(".exhibit").isHidden());
   await button("展开展台").click();
   await page.locator(".exhibit .pass-grip").waitFor();
+  await button("收起展台").click();
+  await page.reload();
+  await button("展开展台").waitFor();
+  assert.ok(await page.locator(".exhibit").isHidden());
   await button("ChatGPT").click();
   await page.locator(".catalog-controls > button").click();
   await page.locator("#catalog-filters select").last().selectOption("available");
@@ -68,16 +76,35 @@ async function checkMarket(width) {
   const title = page.locator(".catalog-table tbody td:first-child a").first();
   await title.waitFor();
   assert.ok((await title.boundingBox()).width > 100, "product names need room to wrap");
+  let releaseQuotes;
+  const pending = new Promise((resolve) => { releaseQuotes = resolve; });
   if (width > 740) {
     await page.route("**/api/products/*/offers?stock=available", (route) => route.fulfill({ status: 503 }), { times: 1 });
+  } else {
+    await page.route("**/api/products/*/offers?stock=available", async (route) => {
+      await pending;
+      await route.continue();
+    }, { times: 1 });
+    await page.locator("#catalog").evaluate((node) => node.scrollIntoView());
   }
   await title.click();
   if (width > 740) {
     await page.locator(".quotes [role=alert]").waitFor();
     assert.ok(await page.locator("#product-name").isVisible());
     await button("重新加载").click();
+  } else {
+    try {
+      await page.locator(".quote-loading > span").waitFor();
+      assert.ok(await page.locator(".quote-placeholder").count() > 0);
+    } finally {
+      releaseQuotes();
+    }
   }
   await page.locator(".offer-table .available").first().waitFor();
+  assert.ok(await page.evaluate(() =>
+    document.querySelector("#product-name").getBoundingClientRect().top >=
+    document.querySelector(".detail-nav").getBoundingClientRect().bottom
+  ), "navigation should reveal the product title below the sticky header");
   await page.getByLabel("报价排序").selectOption("desc");
   const prices = await page.locator(".available .offer-price").allTextContents();
   assert.ok(prices.length > 1);
@@ -103,6 +130,10 @@ async function checkMarket(width) {
   }
   await page.getByText("返回首页", { exact: true }).click();
   await page.waitForSelector(".catalog-table");
+  await button("展开展台").waitFor();
+  assert.ok(await page.locator(".exhibit").isHidden());
+  await button("展开展台").click();
+  await page.locator(".exhibit .pass-grip").waitFor();
   const params = new URL(page.url()).searchParams;
   assert.equal(params.get("platform"), "ChatGPT");
   assert.equal(params.get("max"), "200");

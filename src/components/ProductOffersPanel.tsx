@@ -78,12 +78,7 @@ export function ProductOffersPanel({
             <button onClick={main.reload}>重新加载</button>
           </div>
         ) : loading ? (
-          <div role="status">
-            <span className="sr-only">正在加载报价</span>
-            {Array.from({ length: Math.min(Math.max(initialCount, 3), 6) }, (_, index) => (
-              <div key={index} className="detail-placeholder mb-2 h-16" />
-            ))}
-          </div>
+          <QuoteLoading count={initialCount} />
         ) : (
           <>
             {data && data.total > offers.length && (
@@ -112,10 +107,7 @@ export function ProductOffersPanel({
             </summary>
             <p className="quote-limit">以下渠道当前显示缺货，不计入最低价和有货数量。</p>
             {oos.loading ? (
-              <div role="status">
-                <span className="sr-only">正在加载缺货报价</span>
-                <div className="detail-placeholder mb-2 h-16" />
-              </div>
+              <QuoteLoading count={outOfStockCount} soldOut />
             ) : oos.error ? (
               <div className="quote-message" role="alert">
                 {oos.error}
@@ -130,6 +122,19 @@ export function ProductOffersPanel({
         )}
       </section>
     </>
+  );
+}
+
+function QuoteLoading({ count, soldOut }: { count: number; soldOut?: boolean }) {
+  return (
+    <div role="status" className="quote-loading">
+      <span>{soldOut ? "正在加载缺货报价…" : "正在加载报价…"}</span>
+      {Array.from({ length: Math.min(Math.max(count, 1), 5) }, (_, index) => (
+        <div className="quote-placeholder" key={index} aria-hidden="true">
+          <span /><span /><span /><span />
+        </div>
+      ))}
+    </div>
   );
 }
 

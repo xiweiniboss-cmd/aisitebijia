@@ -248,8 +248,43 @@
 .detail-note { margin-top: 24px; line-height: 1.8 }
 .quote-message { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 40px 16px }
 .quote-message button { color: var(--accent); text-decoration: underline }
-.detail-placeholder { background: var(--surface); border-radius: var(--radius) }
-.detail-body[role=status] .product-stage { margin-bottom: 24px }
+.detail-placeholder {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.detail-body[role=status] .product-stage {
+  display: grid;
+  grid-template: 1fr / 1fr;
+  place-items: center;
+  color: var(--muted);
+  margin-bottom: 24px;
+}
+.quote-loading {
+  display: grid;
+  color: var(--muted);
+  font-size: 13px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+.oos-section .quote-loading { border: 0 }
+.quote-loading > span { grid-column: 1 / -1; padding: 13px 22px }
+.quote-placeholder {
+  display: grid;
+  grid-template-columns: 16% 1fr 9% 13%;
+  padding: 17px 22px;
+  border-top: 1px solid var(--line);
+  align-items: center;
+  gap: 8%;
+}
+.quote-placeholder span {
+  height: 13px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--muted) 17%, transparent);
+}
+.quote-placeholder:nth-child(odd) span:nth-child(2) { width: 75% }
+.quote-placeholder span:last-child { height: 34px; justify-self: end; width: min(100%, 105px) }
 .offer-action a { white-space: nowrap }
 .offer-price { white-space: nowrap; letter-spacing: -.02em }
 .offer-action span.sr-only { white-space: nowrap }
@@ -273,6 +308,8 @@
 .oos-section > .quote-limit { margin: 12px 18px }
 .oos-section .offer-table { border: 0; border-radius: 0 0 var(--radius) var(--radius); box-shadow: none }
 @media (prefers-reduced-motion: no-preference) {
+  .quote-placeholder span { animation: quote-pulse 1.25s ease-in-out 3 }
+  @keyframes quote-pulse { 50% { opacity: .48 } }
   .offer-table, .quote-message { animation: market-reveal .22s var(--ease-out) }
   .offer-action svg, .detail-links > a svg { transition: transform .25s var(--settle) }
   .offer-action a:hover svg { transform: translate(2px,-2px) }
@@ -288,6 +325,20 @@
   .offer-table th, .offer-table td { padding-inline: 10px }
 }
 @media (max-width: 900px) {
+  .quote-loading { grid-template-columns: repeat(2, minmax(0,1fr)); gap: var(--gap); border: 0; background: none }
+  .quote-loading > span { padding: 0 2px }
+  .oos-section .quote-loading { padding: 0 10px 10px }
+  .quote-placeholder {
+    grid-template-columns: 1fr 38%;
+    gap: 18px;
+    padding: 18px 15px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    border-radius: var(--radius);
+  }
+  .quote-placeholder span:nth-child(2) { grid-column: 1 / -1 }
+  .quote-placeholder span:nth-child(3) { width: 46%; height: 19px }
+  .quote-placeholder span:last-child { height: 44px }
   .offer-table { display: block; background: none; border: none; overflow: visible; box-shadow: none }
   .offer-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
   .offer-table tbody { display: grid; gap: var(--gap); grid-template-columns: repeat(2, minmax(0, 1fr)) }
@@ -350,7 +401,7 @@
   .quote-controls { margin-bottom: 12px }
   .quote-controls h2 { font-size: 18px; gap: 6px }
   .quote-controls h2 span { font-size: 12px; padding: 3px 6px }
-  .offer-table tbody { grid-template-columns: minmax(0, 1fr) }
+  .offer-table tbody, .quote-loading { grid-template-columns: minmax(0, 1fr) }
   .offer-table tr { padding: 15px }
   .detail-note { font-size: 12px }
 }

@@ -43,7 +43,7 @@ function dockSpace(rect: DOMRect, x: number, width: number, height: number) {
   const toggle = document.querySelector(".exhibit-toggle")?.getBoundingClientRect();
   if (toggle && overlaps(toggle)) top = Math.max(top, toggle.bottom + 8);
   for (const element of document.querySelectorAll(
-    ".market-summary[data-collapsed=true], .exhibit-switch, .pass-tools, .exhibit-info a, .catalog-platforms, .catalog-toolbar, .product-stats > div:first-child, .quotes",
+    "[data-deck-folded] .market-summary, .exhibit-switch, .pass-tools, .exhibit-info a, .catalog-platforms, .catalog-toolbar, .product-stats > div:first-child, .quotes",
   )) {
     const box = element.getBoundingClientRect();
     if (overlaps(box)) bottom = Math.min(bottom, box.top - 8);

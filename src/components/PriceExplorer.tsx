@@ -67,11 +67,21 @@ export function PriceExplorer({ data }: { data: ExplorerData }) {
     setFilters((current) => ({ ...current, ...patch }));
   }
 
+  function toggleExhibit() {
+    const folded = document.documentElement.toggleAttribute("data-deck-folded");
+    setCollapsed(folded);
+    try {
+      if (folded) sessionStorage.setItem("kele-deck-folded", "1");
+      else sessionStorage.removeItem("kele-deck-folded");
+    } catch { /* Still allow folding when storage is unavailable. */ }
+  }
+
   useEffect(() => {
     if (window.location.pathname !== "/") return;
 
     const nextState = parseExplorerInitialState(new URLSearchParams(window.location.search));
     window.queueMicrotask(() => {
+      setCollapsed(document.documentElement.hasAttribute("data-deck-folded"));
       setFilters(nextState);
       setFiltersRestored(true);
     });
@@ -207,7 +217,7 @@ export function PriceExplorer({ data }: { data: ExplorerData }) {
       </header>
 
       <main className="explorer-width">
-        <div className="market-summary" data-collapsed={collapsed}>
+        <div className="market-summary">
           <InteractiveProductShowcase products={data.products} hrefFor={hrefFor}>
             <SiBreeze />
             <div className="hero-copy">
@@ -227,7 +237,7 @@ export function PriceExplorer({ data }: { data: ExplorerData }) {
           </InteractiveProductShowcase>
           {data.products.length > 0 && (
             <button className="exhibit-toggle" type="button" aria-expanded={!collapsed}
-              aria-controls="market-deck" onClick={() => setCollapsed(!collapsed)}>
+              aria-controls="market-deck" onClick={toggleExhibit}>
               {collapsed ? "展开展台" : "收起展台"}<ChevronUp size={14} />
             </button>
           )}
@@ -582,7 +592,8 @@ function PlatformOfferTable({ rows }: { rows: PlatformOfferRow[] }) {
 
 function productDetailHref(slug: string, returnQuery: string): string {
   const path = `/products/${slug}`;
-  return returnQuery ? `${path}?back=${encodeURIComponent(returnQuery)}` : path;
+  // A partially scrolled catalog can otherwise leave the new title above the sticky bar.
+  return (returnQuery ? `${path}?back=${encodeURIComponent(returnQuery)}` : path) + "#top";
 }
 
 function buildExplorerSearchParams({

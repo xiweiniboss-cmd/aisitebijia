@@ -194,19 +194,19 @@
 }
 .exhibit-toggle:hover { color: var(--mint); background: var(--selected) }
 .exhibit-toggle[aria-expanded=false] svg { transform: rotate(180deg) }
-.market-summary[data-collapsed=true] :is(.exhibit,.exhibit-info,.hero-copy p) { display: none }
-.market-summary[data-collapsed=true] .explorer-hero,
+[data-deck-folded] .market-summary :is(.exhibit,.exhibit-info,.hero-copy p) { display: none }
+[data-deck-folded] .market-summary .explorer-hero,
 .explorer-hero:not(:has(.exhibit)) { display: block }
-.market-summary[data-collapsed=true] .hero-copy {
+[data-deck-folded] .market-summary .hero-copy {
   display: grid;
   grid-template-columns: 37% 1fr;
   grid-template-rows: auto auto;
   align-items: center;
   padding: 18px 122px 18px 26px;
 }
-.market-summary[data-collapsed=true] .hero-copy h1 { margin: 5px 0 0; font-size: 23px }
-.market-summary[data-collapsed=true] .explorer-stats { grid-area: 1 / 2 / span 2; border-top: 0; padding: 0; margin: 0 }
-.market-summary[data-collapsed=true] .exhibit-toggle { top: 50%; translate: 0 -50% }
+[data-deck-folded] .market-summary .hero-copy h1 { margin: 5px 0 0; font-size: 23px }
+[data-deck-folded] .market-summary .explorer-stats { grid-area: 1 / 2 / span 2; border-top: 0; padding: 0; margin: 0 }
+[data-deck-folded] .market-summary .exhibit-toggle { top: 50%; translate: 0 -50% }
 
 .exhibit {
   grid-area: stage;
@@ -721,9 +721,9 @@
   .explorer-stats dd { font-size: 21px; margin-top: 1px }
   .explorer-stats dt { font-size: 12px }
   .explorer-stats svg { width: 13px; height: 13px }
-  .market-summary[data-collapsed=true] .hero-copy { display: block; padding: 17px }
-  .market-summary[data-collapsed=true] .hero-copy h1 { margin: 10px 0 15px }
-  .market-summary .exhibit-toggle, .market-summary[data-collapsed=true] .exhibit-toggle {
+  [data-deck-folded] .market-summary .hero-copy { display: block; padding: 17px }
+  [data-deck-folded] .market-summary .hero-copy h1 { margin: 10px 0 15px }
+  .market-summary .exhibit-toggle, [data-deck-folded] .market-summary .exhibit-toggle {
     top: 9px;
     right: 7px;
     translate: none;
