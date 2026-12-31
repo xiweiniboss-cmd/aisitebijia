@@ -2,7 +2,8 @@
 
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { animate } from "motion/mini";
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { ExplorerProductSummary } from "@/lib/types";
 import { formatCurrency } from "@/lib/utils";
 import { BrandIcon } from "./BrandIcon";
@@ -21,6 +22,19 @@ export function InteractiveProductShowcase({ products, hrefFor, children }: {
   const count = deck.length;
   const position = count ? index % count : 0;
   const current = deck[position];
+
+  const info = useRef<HTMLDivElement>(null);
+  const previous = useRef(current?.id);
+  useEffect(() => {
+    if (previous.current === current?.id) return;
+    previous.current = current?.id;
+    if (!info.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // The card's three-dimensional pose belongs to ProductCard. Animate its caption separately.
+    const transition = animate(info.current, {
+      opacity: [0.55, 1], transform: ["translateY(5px)", "translateY(0px)"],
+    }, { duration: 0.26, ease: [0.2, 0.76, 0.24, 1] });
+    return () => transition.cancel();
+  }, [current?.id]);
 
   if (!current) return <section className="explorer-hero">{children}</section>;
 
@@ -45,7 +59,7 @@ export function InteractiveProductShowcase({ products, hrefFor, children }: {
   return (
     <section className="explorer-hero">
       {children}
-      <div className="exhibit" role="group" aria-label="三维商品展台，两侧滑动或按 Page Up、Page Down 切换商品"
+      <div id="market-deck" className="exhibit" role="group" aria-label="三维商品展台，两侧滑动或按 Page Up、Page Down 切换商品"
         onPointerDown={beginSwipe} onPointerUp={endSwipe} onPointerCancel={() => { start.current = null; }}
         onKeyDown={(e) => {
           if (e.key === "PageUp" || e.key === "PageDown") {
@@ -77,7 +91,7 @@ export function InteractiveProductShowcase({ products, hrefFor, children }: {
           </div>
         )}
       </div>
-      <div className="exhibit-info" aria-live="polite" aria-atomic="true">
+      <div className="exhibit-info" ref={info} aria-live="polite" aria-atomic="true">
         <div>
           <strong><BrandIcon platform={current.platform} />{current.displayName}</strong>
           <small>{current.productType} · {current.inStockCount ? "有货" : "缺货"} · {current.offerCount + current.outOfStockCount} 条报价</small>

@@ -44,9 +44,9 @@ export function AppearanceSettings() {
 
   return (
     <div className="appearance" ref={root}>
-      <button className="appearance-trigger" type="button" ref={trigger} aria-expanded={open}
+      <button className="appearance-trigger" aria-label="设置" type="button" ref={trigger} aria-expanded={open}
         onClick={() => setOpen(!open)}>
-        <Settings size={17} aria-hidden />设置<ChevronDown size={14} aria-hidden />
+        <Settings size={17} aria-hidden /><span>设置</span><ChevronDown size={14} aria-hidden />
       </button>
       {open && (
         <fieldset className="skin-picker">

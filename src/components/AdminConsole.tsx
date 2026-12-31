@@ -4,6 +4,10 @@ import { collectorKind, inferCollectorKind } from "../../scripts/lib/collectors.
 
 import {
   AlertTriangle,
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  LockKeyhole,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -26,6 +30,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { AppLogo } from "./AppLogo";
 import { useRouter } from "next/navigation";
 import type { FormEvent, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -99,6 +104,7 @@ const collectorKindOptions: Array<[CollectorKind, string]> = [
 export function AdminConsole({ data }: { data: AdminSummary }) {
   const router = useRouter();
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [authed, setAuthed] = useState(false);
   const [globalMessage, setGlobalMessage] = useState<Message | null>(null);
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
@@ -213,7 +219,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
     if (!authed) return;
     function handleKeyDown(e: KeyboardEvent) {
       const target = e.target as HTMLElement;
-      if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT") return;
+      if (e.defaultPrevented || target.closest("input, textarea, select, button, a, [contenteditable]")) return;
 
       if (activeTab !== "review" && activeTab !== "todo") return;
       const items = activeTab === "review" ? filteredReview : filteredTodo;
@@ -241,11 +247,13 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
   /* ─── API actions ─── */
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!password || loadingAction === "login") return;
     setLoadingAction("login");
     setGlobalMessage(null);
     const result = await request("/api/admin/login", password, { password });
     setLoadingAction(null);
     if (result.ok) {
+      setShowPassword(false);
       window.sessionStorage.setItem("ai-price-hub-admin", password);
       setAuthed(true);
       setGlobalMessage({ type: "success", text: "后台已解锁。" });
@@ -708,32 +716,16 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
   };
 
   return (
-    <main className="min-h-screen bg-[#f9f9f9] text-[#2d3435]">
-      {/* Header */}
-      <header className="border-b border-[#adb3b4]/30 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-4">
-            <Link href="/" className="text-sm font-medium text-[#5a6061] transition-colors hover:text-[#2d3435]">
-              &larr; 可乐AI比价
-            </Link>
-            <span className="text-[#adb3b4]">/</span>
-            <h1 className="font-serif text-lg font-semibold text-[#202829]">后台管理</h1>
-          </div>
-          {authed && (
-            <div className="flex items-center gap-3">
-              {summary.map((s) => (
-                <div key={s.label} className="hidden items-center gap-1.5 text-xs text-[#5a6061] sm:flex">
-                  {s.icon}
-                  <span className="font-semibold text-[#2d3435]">{s.value}</span>
-                  <span>{s.label}</span>
-                </div>
-              ))}
-            </div>
-          )}
+    <main className="admin-console" data-locked={!authed}>
+      <header className="admin-header">
+        <div className="admin-width">
+          <Link href="/" aria-label="可乐AI比价 首页"><AppLogo compact /></Link>
+          <h1>后台管理</h1>
+          <Link className="admin-back" href="/"><ArrowLeft size={15} />返回首页</Link>
         </div>
       </header>
 
-      <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+      <div className="admin-width admin-main">
         {/* Global message */}
         {globalMessage && (
           <div className="mb-4">
@@ -749,40 +741,62 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
         )}
 
         {!authed ? (
-          <section className="mx-auto mt-8 max-w-md rounded-lg border border-[#adb3b4]/30 bg-white p-6">
-            <div className="flex items-center gap-2 text-lg font-semibold text-[#202829]">
-              <KeyRound size={19} />
-              后台密码
-            </div>
-            <p className="mt-2 text-sm text-[#5a6061]">
-              使用 `.env.local` 里的 `ADMIN_PASSWORD`。未配置时，本地默认密码为 `ai-price-hub-local`。
-            </p>
-            <form onSubmit={login} className="mt-4 flex gap-2">
-              <input
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                type="password"
-                placeholder="输入后台密码"
-                className="h-11 min-w-0 flex-1 rounded-lg border border-[#adb3b4]/40 bg-white px-3 text-sm outline-none transition-colors focus:border-[#2d3435]"
-              />
-              <button className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#2d3435] px-5 text-sm font-medium text-[#f8f8f8] transition-colors hover:bg-[#202829]">
-                {loadingAction === "login" ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />}
-                解锁
+          <section className="admin-signin" aria-labelledby="signin-heading">
+            <div className="admin-key"><LockKeyhole size={25} /></div>
+            <h2 id="signin-heading">管理员登录</h2>
+            <p>登录后可审核渠道、维护商品和查看采集记录。</p>
+            <form onSubmit={login}>
+              <label htmlFor="admin-password">后台密码</label>
+              <div className="admin-field">
+                <KeyRound size={17} />
+                <input
+                  id="admin-password" name="password" autoComplete="current-password" required
+                  value={password} onChange={(e) => setPassword(e.target.value)}
+                  type={showPassword ? "text" : "password"} placeholder="输入后台密码"
+                />
+                <button type="button" aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                  onClick={() => setShowPassword(!showPassword)}>
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+              <button type="submit" disabled={!password || loadingAction === "login"}>
+                {loadingAction === "login" ? <Loader2 size={17} className="animate-spin" /> : <KeyRound size={17} />}
+                {loadingAction === "login" ? "验证中…" : "解锁后台"}
               </button>
             </form>
           </section>
         ) : (
           <>
-            {/* Tab bar */}
-            <nav role="tablist" aria-label="管理后台导航" className="mb-5 flex gap-1 overflow-x-auto border-b border-[#adb3b4]/20">
+            <dl className="admin-metrics" aria-label="后台概览">
+              {summary.map((item) => (
+                <div key={item.label}><dt>{item.icon}{item.label}</dt><dd>{item.value.toLocaleString("zh-CN")}</dd></div>
+              ))}
+            </dl>
+            <div className="admin-workspace">
+            <nav role="tablist" aria-label="管理后台导航" className="admin-tabs"
+              onKeyDown={(event) => {
+                const step = ["ArrowRight", "ArrowDown"].includes(event.key) ? 1
+                  : ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 0;
+                if (!step && !["Home", "End"].includes(event.key)) return;
+                event.preventDefault();
+                const tabs = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                const selected = adminTabs.findIndex((tab) => tab.id === activeTab);
+                const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+                  : (selected + step + tabs.length) % tabs.length;
+                tabs[next]?.focus();
+                tabs[next]?.click();
+              }}>
               {adminTabs.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   role="tab"
+                  id={`admin-tab-${tab.id}`}
+                  tabIndex={activeTab === tab.id ? 0 : -1}
                   aria-selected={activeTab === tab.id}
                   aria-controls={`tabpanel-${tab.id}`}
-                  onClick={() => {
+                  onClick={(event) => {
+                    event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
                     setActiveTab(tab.id);
                     setSearchQuery("");
                     setSelectedIds(new Set());
@@ -790,20 +804,11 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                     setExpandedId(null);
                     if (tab.id === "history" && !historySubmissions.length) void loadHistory();
                   }}
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors ${
-                    activeTab === tab.id
-                      ? "border-[#2d3435] text-[#2d3435]"
-                      : "border-transparent text-[#5a6061] hover:border-[#adb3b4]/40 hover:text-[#2d3435]"
-                  }`}
                 >
                   {tab.icon}
                   {tab.label}
                   {typeof tab.count === "number" && tab.count > 0 && (
-                    <span className={`rounded-full px-1.5 py-0.5 text-xs ${
-                      activeTab === tab.id
-                        ? "bg-[#2d3435] text-white"
-                        : "bg-[#f2f4f4] text-[#5a6061]"
-                    }`}>
+                    <span>
                       {tab.count}
                     </span>
                   )}
@@ -813,11 +818,11 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
 
             {/* Review tab */}
             {activeTab === "review" && (
-              <div role="tabpanel" id="tabpanel-review">
+              <div role="tabpanel" id="tabpanel-review" aria-labelledby="admin-tab-review">
                 {/* Toolbar */}
-                <div className="mb-4 flex flex-wrap items-center gap-3">
+                <div className="admin-toolbar mb-4 flex flex-wrap items-center gap-3">
                   <div className="relative flex-1">
-                    <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#adb3b4]" />
+                    <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#60737f]" />
                     <input
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
@@ -882,7 +887,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                     ))
                   ) : (
                     <EmptyState
-                      icon={<Inbox size={32} className="text-[#adb3b4]" />}
+                      icon={<Inbox size={32} className="text-[#60737f]" />}
                       title="所有提交已处理完毕"
                       description="用户提交的新渠道会出现在这里。"
                     />
@@ -891,7 +896,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
 
                 {/* Keyboard hint */}
                 {filteredReview.length > 0 && (
-                  <p className="mt-4 text-center text-xs text-[#adb3b4]">
+                  <p className="mt-4 text-center text-xs text-[#60737f]">
                     <kbd className="rounded border border-[#adb3b4]/30 px-1">j</kbd>/<kbd className="rounded border border-[#adb3b4]/30 px-1">k</kbd> 导航
                     {" "}<kbd className="rounded border border-[#adb3b4]/30 px-1">Enter</kbd> 展开
                     {" "}<kbd className="rounded border border-[#adb3b4]/30 px-1">Esc</kbd> 收起
@@ -902,10 +907,10 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
 
             {/* Todo tab */}
             {activeTab === "todo" && (
-              <div role="tabpanel" id="tabpanel-todo">
+              <div role="tabpanel" id="tabpanel-todo" aria-labelledby="admin-tab-todo">
                 <div className="mb-4">
                   <div className="relative max-w-md">
-                    <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#adb3b4]" />
+                    <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#60737f]" />
                     <input
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
@@ -938,7 +943,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                                 </a>
                                 {domain && <span className="text-xs text-[#5a6061]">{domain}</span>}
                               </div>
-                              <p className="mt-1 break-all text-xs text-[#adb3b4]">{submission.url}</p>
+                              <p className="mt-1 break-all text-xs text-[#60737f]">{submission.url}</p>
                               <p className="mt-2 text-xs leading-5 text-[#7a541b]">
                                 {reason || "需要新增解析脚本后重新试采集。"}
                               </p>
@@ -969,7 +974,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                     })
                   ) : (
                     <EmptyState
-                      icon={<ClipboardList size={32} className="text-[#adb3b4]" />}
+                      icon={<ClipboardList size={32} className="text-[#60737f]" />}
                       title="暂无采集器待办"
                       description="试采集失败的渠道会放到这里，后续新增解析脚本后再验证。"
                     />
@@ -980,7 +985,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
 
             {/* History tab */}
             {activeTab === "history" && (
-              <div role="tabpanel" id="tabpanel-history">
+              <div role="tabpanel" id="tabpanel-history" aria-labelledby="admin-tab-history">
                 <div className="mb-4 flex items-center gap-3">
                   <button
                     type="button"
@@ -991,11 +996,11 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                     {historyLoading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCcw size={14} />}
                     刷新
                   </button>
-                  <span className="text-xs text-[#adb3b4]">{historySubmissions.length} 条记录</span>
+                  <span className="text-xs text-[#60737f]">{historySubmissions.length} 条记录</span>
                 </div>
                 {historyLoading && !historySubmissions.length ? (
                   <div className="flex items-center justify-center py-12">
-                    <Loader2 size={24} className="animate-spin text-[#adb3b4]" />
+                    <Loader2 size={24} className="animate-spin text-[#60737f]" />
                   </div>
                 ) : historySubmissions.length ? (
                   <div className="overflow-hidden rounded-lg border border-[#adb3b4]/20">
@@ -1017,7 +1022,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                             >
                               {s.name || s.parsedTitle || s.url}
                             </a>
-                            <p className="mt-0.5 truncate text-xs text-[#adb3b4]">{s.url}</p>
+                            <p className="mt-0.5 truncate text-xs text-[#60737f]">{s.url}</p>
                           </div>
                           <span className={`w-fit rounded-full px-2 py-0.5 text-xs font-medium ${
                             s.status === "approved"
@@ -1027,14 +1032,14 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                             {s.status === "approved" ? "已通过" : "已拒绝"}
                           </span>
                           <span className="truncate text-xs text-[#5a6061]">{s.reviewerNote || "-"}</span>
-                          <span className="text-xs text-[#adb3b4]">{s.reviewedAt ? formatRelativeTime(s.reviewedAt) : "-"}</span>
+                          <span className="text-xs text-[#60737f]">{s.reviewedAt ? formatRelativeTime(s.reviewedAt) : "-"}</span>
                         </div>
                       ))}
                     </div>
                   </div>
                 ) : (
                   <EmptyState
-                    icon={<History size={32} className="text-[#adb3b4]" />}
+                    icon={<History size={32} className="text-[#60737f]" />}
                     title="暂无历史记录"
                     description="审核通过或拒绝的提交会出现在这里。"
                   />
@@ -1044,7 +1049,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
 
             {/* Collect tab */}
             {activeTab === "collect" && (
-              <div role="tabpanel" id="tabpanel-collect" className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
+              <div role="tabpanel" id="tabpanel-collect" aria-labelledby="admin-tab-collect" className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
                 <section className="space-y-4">
                   <Panel title="数据同步" icon={<RefreshCcw size={17} />}>
                     <ActionRow
@@ -1079,7 +1084,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                         {"npm run collect:browser -- --url https://aisou.pro/ --password <后台密码> --post"}
                       </code>
                     </div>
-                    <p className="mt-3 text-xs leading-5 text-[#adb3b4]">
+                    <p className="mt-3 text-xs leading-5 text-[#60737f]">
                       本页不会显示真实后台密码。生产环境请配置 `CRON_SECRET`。
                     </p>
                   </Panel>
@@ -1091,9 +1096,9 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
 
             {/* Sources tab */}
             {activeTab === "sources" && (
-              <div role="tabpanel" id="tabpanel-sources">
+              <div role="tabpanel" id="tabpanel-sources" aria-labelledby="admin-tab-sources">
                 <Panel title="总渠道源" icon={<Store size={17} />}>
-                  <div className="mb-4 flex flex-wrap items-center gap-2">
+                  <div className="admin-toolbar mb-4 flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={toggleAllSources}
@@ -1106,7 +1111,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                       type="button"
                       onClick={batchCollectSelectedSources}
                       disabled={!selectedSourceIds.size || loadingAction === "batch-collect-sources"}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#2d3435] px-3 text-xs font-medium text-white transition-colors hover:bg-[#202829] disabled:opacity-50"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg admin-primary px-3 text-xs font-medium text-white transition-colors disabled:opacity-50"
                     >
                       {loadingAction === "batch-collect-sources" ? <Loader2 size={14} className="animate-spin" /> : <RefreshCcw size={14} />}
                       批量重采
@@ -1155,7 +1160,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                       删除
                     </button>
                     {selectedSourceIds.size > 0 && (
-                      <span className="text-xs text-[#adb3b4]">已选 {selectedSourceIds.size} 个</span>
+                      <span className="text-xs text-[#60737f]">已选 {selectedSourceIds.size} 个</span>
                     )}
                   </div>
                   <SourceTable
@@ -1177,7 +1182,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
 
             {/* Manual tab */}
             {activeTab === "manual" && (
-              <div role="tabpanel" id="tabpanel-manual" className="grid gap-5 lg:grid-cols-2">
+              <div role="tabpanel" id="tabpanel-manual" aria-labelledby="admin-tab-manual" className="grid gap-5 lg:grid-cols-2">
                 <Panel title="新增来源" icon={<Plus size={17} />}>
                   <form onSubmit={submitSource} className="space-y-3">
                     <TextInput name="name" label="来源名称" placeholder="例如 Aisou智充" />
@@ -1195,7 +1200,7 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
                 </Panel>
 
                 <Panel title="调试补录报价" icon={<FileInput size={17} />}>
-                  <p className="mb-3 text-xs leading-5 text-[#adb3b4]">
+                  <p className="mb-3 text-xs leading-5 text-[#60737f]">
                     仅用于排查分类和展示，不作为渠道长期维护方式。
                   </p>
                   <form onSubmit={submitOffer} className="space-y-3">
@@ -1216,7 +1221,8 @@ export function AdminConsole({ data }: { data: AdminSummary }) {
             )}
 
             {/* Logs tab */}
-            {activeTab === "logs" && <div role="tabpanel" id="tabpanel-logs"><RecentRunsPanel runs={data.crawlRuns} /></div>}
+            {activeTab === "logs" && <div role="tabpanel" id="tabpanel-logs" aria-labelledby="admin-tab-logs"><RecentRunsPanel runs={data.crawlRuns} /></div>}
+            </div>
           </>
         )}
       </div>
@@ -1316,7 +1322,7 @@ function SubmissionCard({
 
   return (
     <div
-      className={`rounded-lg border bg-white transition-all ${
+      className={`admin-submission rounded-lg border bg-white transition-all ${
         feedback?.type === "success"
           ? "border-[#2f7a4b]/30 bg-[#e8f3ec]/30"
           : feedback?.type === "error"
@@ -1350,7 +1356,7 @@ function SubmissionCard({
 
         <button
           type="button"
-          onClick={onToggleExpand}
+          onClick={onToggleExpand} aria-expanded={expanded}
           className="flex min-w-0 flex-1 items-center gap-3 text-left"
         >
           <div className="min-w-0 flex-1">
@@ -1358,8 +1364,8 @@ function SubmissionCard({
               <span className="text-sm font-medium text-[#2d3435]">
                 {submission.parsedTitle || submission.name || suggestedName || domain || submission.url}
               </span>
-              {domain && <span className="text-xs text-[#adb3b4]">{domain}</span>}
-              <span className="text-xs text-[#adb3b4]">{formatRelativeTime(submission.createdAt)}</span>
+              {domain && <span className="text-xs text-[#60737f]">{domain}</span>}
+              <span className="text-xs text-[#60737f]">{formatRelativeTime(submission.createdAt)}</span>
             </div>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
               {probeStatusBadge}
@@ -1372,7 +1378,7 @@ function SubmissionCard({
               {parseError && <Badge tone="warn">解析失败</Badge>}
             </div>
           </div>
-          <ChevronDown size={16} className={`shrink-0 text-[#adb3b4] transition-transform ${expanded ? "rotate-180" : ""}`} />
+          <ChevronDown size={16} className={`shrink-0 text-[#60737f] transition-transform ${expanded ? "rotate-180" : ""}`} />
         </button>
 
         {/* Quick action in collapsed state */}
@@ -1393,7 +1399,7 @@ function SubmissionCard({
                 type="button"
                 disabled={probeLoading}
                 onClick={(e) => { e.stopPropagation(); onProbe(submission); }}
-                className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#2d3435] px-3 text-xs font-medium text-white transition-colors hover:bg-[#202829] disabled:opacity-60"
+                className="inline-flex h-8 items-center gap-1 rounded-lg admin-primary px-3 text-xs font-medium text-white transition-colors disabled:opacity-60"
               >
                 {probeLoading ? <Loader2 size={13} className="animate-spin" /> : <RefreshCcw size={13} />}
                 试采集
@@ -1489,7 +1495,7 @@ function SubmissionCard({
                   type="button"
                   disabled={probeLoading}
                   onClick={() => onProbe(submission)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#2d3435] px-4 text-xs font-medium text-white transition-colors hover:bg-[#202829] disabled:opacity-60"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg admin-primary px-4 text-xs font-medium text-white transition-colors disabled:opacity-60"
                 >
                   {probeLoading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCcw size={14} />}
                   试采集
@@ -1677,9 +1683,9 @@ function ProbePreview({ result }: { result: ProbeResult }) {
         }`}>
           {result.status === "success" ? "可自动采集" : result.status === "empty" ? "未采到报价" : result.status === "unsupported" ? "暂不支持" : "采集失败"}
         </span>
-        <span className="text-xs text-[#adb3b4]">采集器：{collectorKindLabel(result.kind || "auto")}</span>
-        <span className="text-xs text-[#adb3b4]">报价：{result.offerCount} 条</span>
-        {typeof result.ms === "number" && <span className="text-xs text-[#adb3b4]">耗时：{result.ms}ms</span>}
+        <span className="text-xs text-[#60737f]">采集器：{collectorKindLabel(result.kind || "auto")}</span>
+        <span className="text-xs text-[#60737f]">报价：{result.offerCount} 条</span>
+        {typeof result.ms === "number" && <span className="text-xs text-[#60737f]">耗时：{result.ms}ms</span>}
       </div>
       {result.message && <p className="mt-2 text-xs leading-5 text-[#5a6061]">{result.message}</p>}
 
@@ -1701,7 +1707,7 @@ function ProbePreview({ result }: { result: ProbeResult }) {
               >
                 <span className="min-w-0">
                   <span className="block truncate font-medium text-[#2d3435]">{offer.sourceTitle}</span>
-                  <span className="mt-0.5 flex flex-wrap gap-1 text-[#adb3b4]">
+                  <span className="mt-0.5 flex flex-wrap gap-1 text-[#60737f]">
                     {offer.sourceStoreName && <span>{offer.sourceStoreName}</span>}
                     {typeof offer.stockCount === "number" && <span>库存 {offer.stockCount}</span>}
                     {(offer.tags || []).slice(0, 2).map((tag) => <span key={tag}>{tag}</span>)}
@@ -1726,7 +1732,7 @@ function ProbePreview({ result }: { result: ProbeResult }) {
 
 function Panel({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
   return (
-    <section className="rounded-lg border border-[#adb3b4]/20 bg-white p-5">
+    <section className="admin-panel">
       <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-[#202829]">
         {icon}
         {title}
@@ -1746,11 +1752,11 @@ function MessageBox({ message, onDismiss }: { message: Message; onDismiss?: () =
   const Icon = message.type === "success" ? CheckCircle2 : AlertTriangle;
 
   return (
-    <div className={`flex items-start gap-2 rounded-lg border px-4 py-3 text-sm ${styles}`}>
+    <div role={message.type === "error" ? "alert" : "status"} className={`flex items-start gap-2 rounded-lg border px-4 py-3 text-sm ${styles}`}>
       <Icon size={17} className="mt-0.5 shrink-0" />
       <span className="flex-1">{message.text}</span>
       {onDismiss && (
-        <button type="button" onClick={onDismiss} className="shrink-0 opacity-60 transition-opacity hover:opacity-100">
+        <button type="button" aria-label="关闭提示" onClick={onDismiss} className="shrink-0 opacity-60 transition-opacity hover:opacity-100">
           <X size={15} />
         </button>
       )}
@@ -1760,10 +1766,10 @@ function MessageBox({ message, onDismiss }: { message: Message; onDismiss?: () =
 
 function EmptyState({ icon, title, description }: { icon: ReactNode; title: string; description: string }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-[#adb3b4]/30 py-12">
+    <div className="admin-empty">
       {icon}
       <p className="mt-3 text-sm font-medium text-[#2d3435]">{title}</p>
-      <p className="mt-1 text-xs text-[#adb3b4]">{description}</p>
+      <p className="mt-1 text-xs text-[#60737f]">{description}</p>
     </div>
   );
 }
@@ -1797,7 +1803,7 @@ function ActionRow({
         disabled={loading}
         className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-medium transition-colors disabled:opacity-60 ${
           primary
-            ? "bg-[#2d3435] text-white hover:bg-[#202829]"
+            ? "admin-primary text-white"
             : "border border-[#adb3b4]/30 bg-white text-[#2d3435] hover:bg-[#f2f4f4]"
         }`}
       >
@@ -1865,8 +1871,8 @@ function SourceTable({
   selectedIds: Set<string>;
 } & SourceActions) {
   return (
-    <div className="overflow-hidden rounded-lg border border-[#adb3b4]/20">
-      <div className="hidden grid-cols-[28px_1fr_70px_110px_110px_150px_240px] gap-3 border-b border-[#adb3b4]/20 bg-[#f2f4f4] px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#5a6061] md:grid">
+    <div className="admin-sources overflow-hidden rounded-lg border border-[#adb3b4]/20">
+      <div className="admin-source-head hidden grid-cols-[28px_1fr_70px_110px_110px_150px_240px] gap-3 border-b border-[#adb3b4]/20 bg-[#f2f4f4] px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#5a6061] md:grid">
         <span />
         <span>来源</span>
         <span>报价</span>
@@ -1933,7 +1939,7 @@ function SourceTableRow({
 
   return (
     <div className={`px-3 py-3 transition-colors ${selected ? "bg-[#e8f3ec]/30" : "bg-white"}`}>
-      <div className="grid gap-2 md:grid-cols-[28px_1fr_70px_110px_110px_150px_240px] md:items-center">
+      <div className="admin-source-row">
         <button
           type="button"
           role="checkbox"
@@ -1954,22 +1960,22 @@ function SourceTableRow({
             href={source.entryUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-1 block truncate text-xs text-[#adb3b4] transition-colors hover:text-[#47657a]"
+            className="mt-1 block truncate text-xs text-[#60737f] transition-colors hover:text-[#47657a]"
           >
             {source.entryUrl}
           </a>
           {source.lastError && <p className="mt-1 line-clamp-2 text-xs text-[#9b3328]">{source.lastError}</p>}
         </div>
         <span className="text-sm font-medium text-[#5a6061]">
-          <span className="mr-1 text-xs text-[#adb3b4] md:hidden">报价</span>
+          <span className="mr-1 text-xs text-[#60737f] md:hidden">报价</span>
           {offerCount}
         </span>
         <span className="text-xs leading-5 text-[#5a6061]">
           <span className="block text-sm">{collectionMethodLabel(displayMethod)}</span>
-          <span className="block text-[#adb3b4]">{collectorKindLabel(displayCollector || "auto")}</span>
+          <span className="block text-[#60737f]">{collectorKindLabel(displayCollector || "auto")}</span>
         </span>
         <span className={sourceHealthClass(source)}>{sourceHealthLabel(source)}</span>
-        <span className="text-xs leading-5 text-[#adb3b4]">
+        <span className="text-xs leading-5 text-[#60737f]">
           {source.lastSuccessAt ? `确认 ${formatRelativeTime(source.lastSuccessAt)}` : source.lastCheckedAt ? "未确认成功" : "未采集"}
           {source.lastCheckedAt && <span className="block">检查 {formatRelativeTime(source.lastCheckedAt)}</span>}
         </span>
@@ -1981,7 +1987,7 @@ function SourceTableRow({
               onClick={() => onRetry(source)}
               className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors disabled:opacity-60 ${
                 hasIssue
-                  ? "bg-[#2d3435] text-white hover:bg-[#202829]"
+                  ? "admin-primary text-white"
                   : "border border-[#adb3b4]/30 bg-white text-[#5a6061] hover:bg-[#f2f4f4]"
               }`}
             >
@@ -2060,13 +2066,13 @@ function RecentRunsPanel({ runs }: { runs: CrawlRun[] }) {
               <p className="mt-2 text-sm text-[#5a6061]">
                 成功 {run.successCount} 条，失败 {run.failureCount} 条 · {formatRelativeTime(run.finishedAt || run.startedAt)}
               </p>
-              {run.message && <p className="mt-1 break-words text-xs leading-5 text-[#adb3b4]">{run.message}</p>}
+              {run.message && <p className="mt-1 break-words text-xs leading-5 text-[#60737f]">{run.message}</p>}
             </div>
           ))}
         </div>
       ) : (
         <EmptyState
-          icon={<Clock size={32} className="text-[#adb3b4]" />}
+          icon={<Clock size={32} className="text-[#60737f]" />}
           title="暂无采集记录"
           description="采集完成后记录会出现在这里。"
         />
@@ -2129,7 +2135,7 @@ function SelectField({ label, name, options }: {
 
 function SubmitButton({ loading, label }: { loading: boolean; label: string }) {
   return (
-    <button type="submit" disabled={loading} className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#2d3435] px-4 text-sm font-medium text-white transition-colors hover:bg-[#202829] disabled:opacity-60">
+    <button type="submit" disabled={loading} className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg admin-primary px-4 text-sm font-medium text-white transition-colors disabled:opacity-60">
       {loading ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
       {label}
     </button>

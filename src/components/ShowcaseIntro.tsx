@@ -83,7 +83,7 @@ export function ShowcaseIntro({ firstCard }: { firstCard: Promise<CardProduct | 
   useLayoutEffect(() => {
     if (phase !== "reveal" || !landing.current) return;
     const { finish, signal } = landing.current;
-    // Allow the 1.25s landing to finish even if animationend is lost.
+    // Keep a grace period for a slow compositor or a lost animationend.
     const timer = window.setTimeout(finish, 1500);
     signal.addEventListener("abort", () => window.clearTimeout(timer), { once: true });
     const animation = stage.current?.querySelector(".intro-flight")?.getAnimations()[0];
@@ -145,7 +145,8 @@ export function ShowcaseIntro({ firstCard }: { firstCard: Promise<CardProduct | 
       if (Math.abs(event.deltaY) >= 8) finish();
     }, { passive: true, signal });
     window.addEventListener("keydown", (event) => {
-      if (["Escape", "Enter", " ", "Tab", "PageDown", "ArrowDown"].includes(event.key)) finish();
+      if (["Escape", "Enter", " ", "Tab", "PageDown", "ArrowDown"].includes(event.key) ||
+        ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k")) finish();
     }, { signal });
     motion.addEventListener("change", finish, { signal });
 

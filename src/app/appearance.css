@@ -1,3 +1,59 @@
+/* Shared action bar and interaction timings for both market views. */
+:where(.explorer,.product-detail) {
+  --on-accent: #062821;
+  --selected: #153c39;
+  --subtle: #162434;
+  --shadow: 0 3px 13px #0001;
+  --ease-out: cubic-bezier(.2,.76,.24,1);
+  --settle: cubic-bezier(.24,1.25,.35,1);
+}
+.market-actions, .market-feedback {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.market-actions { justify-self: end; position: relative; z-index: 2 }
+.market-feedback {
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-weight: 600;
+  color: var(--mint, var(--accent));
+  white-space: nowrap;
+}
+.market-feedback:hover { background: var(--selected) }
+@media (max-width: 900px) {
+  .market-actions { gap: 5px }
+  .market-feedback { width: 40px; padding: 0; justify-content: center }
+  .market-feedback svg { width: 20px; height: 20px }
+  .market-feedback span { display: none }
+}
+@media (max-width: 740px) {
+  .detail-links .appearance-trigger { width: 40px; justify-content: center; padding: 0 }
+  .detail-links .appearance-trigger span { display: none }
+  .detail-links .appearance-trigger svg:first-child { width: 19px; height: 19px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.explorer, .product-detail) :is(a, button, select) {
+    transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out),
+      border-color 160ms var(--ease-out), scale 230ms var(--settle);
+  }
+  :is(.explorer,.product-detail) :is(button,.listing-price a,.exhibit-info a,.offer-action a):active {
+    scale: .965;
+    transition-duration: 85ms;
+  }
+  .appearance-trigger svg { transition: transform .32s var(--settle) }
+  .appearance-trigger[aria-expanded=true] svg:first-child { transform: rotate(42deg) }
+  .skin-picker, .explorer-suggestions {
+    transform-origin: 85% top;
+    animation: market-reveal .2s var(--ease-out);
+  }
+  @keyframes market-reveal {
+    from { opacity: .3; transform: translateY(-5px) }
+    to { opacity: 1; transform: none }
+  }
+}
+
 /* The picker shares the current page's palette on both public routes. */
 .appearance {
   --active: var(--mint, var(--accent));
@@ -76,34 +132,34 @@
 /* White is the fallback when no preference is saved or storage is disabled. */
 html:not([data-skin=dark], [data-skin=si]) :is(.explorer, .product-detail) {
   color-scheme: light;
-  --base: #fff;
+  --base: #f4f7f8;
   --panel: #fff;
   --surface: #fff;
-  --line: #dfe6ec;
-  --text: #16242f;
+  --line: #dfe7e9;
+  --text: #13252e;
   --ink: var(--text);
   --muted: #576b7b;
-  --mint: #007661;
+  --mint: #007761;
   --accent: var(--mint);
   --alert: #b53d50;
   --danger: var(--alert);
   --subtle: #f5f8fa;
-  --selected: #e5f7f2;
+  --selected: #e3f6f0;
+  --on-accent: #fff;
   --shadow: 0 5px 18px #192e480a, 0 1px 3px #192e4805;
-  background: white;
+  background: var(--base);
   color: var(--text);
 
-  & :is(.explorer-nav,.detail-nav) { background: #fff }
+  & :is(.explorer-nav,.detail-nav) { background: #ffffffef }
   & :is(.hero-copy p,.listing-summary,.product-copy p,.pass-tools,.exhibit-switch i,
     .explorer-stats dt,.product-stats dt,.explorer-search > svg) { color: var(--muted) }
   & :is(.exhibit-info, .platform-mark, .product-labels) :is(img,svg) { filter: none }
-  & :is(.explorer-search,.explorer-stats,.listing,.product-stage,.product-stats > div,
-    .quote-message,.offer-table,.catalog-table) {
+  & :is(.listing,.quote-message,.offer-table,.catalog-table) {
     background: white;
     border-color: var(--line);
     box-shadow: var(--shadow);
   }
-  & .explorer-search { border-color: #b5cbc9; box-shadow: 0 6px 18px #123f4110 }
+  & .explorer-search { background: var(--subtle); border-color: #d2dfe0; box-shadow: inset 0 1px 3px #123f4104 }
   & .explorer-search:focus-within { border-color: var(--mint); box-shadow: 0 0 0 3px var(--selected) }
   & .explorer-search input::placeholder { color: #687b88 }
   & .explorer-search button { color: white }
@@ -120,22 +176,21 @@ html:not([data-skin=dark], [data-skin=si]) :is(.explorer, .product-detail) {
   & .explorer-stats div:nth-child(2), & .product-stats > div:last-child { --tone: #366cc2 }
   & .explorer-stats div:nth-child(3), & .product-stats > div:nth-child(2) { --tone: #16834d }
   & .explorer-stats svg { box-shadow: none }
-  & .product-stats > div:first-child dd { text-shadow: none }
-  & .product-stats > div:hover { border-color: var(--tone) }
-  & :is(.catalog-platforms button,.catalog-controls > *,.catalog-filters input,.catalog-filters select,
-    .quote-actions > *,.product-labels span,.unavailable .offer-action a) { background: #fff; color: #334959 }
+
+  & :is(.catalog-filters input,.catalog-filters select,
+    .unavailable .offer-action a) { background: #fff; color: #334959 }
   & :is(.catalog-platforms button:hover,.catalog-controls button:hover,.catalog-controls label:hover) {
     color: var(--mint); border-color: #98c4ba;
   }
   & :is(.catalog-platforms button[aria-pressed=true],.explorer-suggestion[aria-selected=true],
-    .catalog-active span,.product-labels span:first-child) {
+    .product-labels span:first-child) {
     color: var(--mint); border-color: #a2dacc; background: var(--selected);
   }
   & .listing:is(:hover,:focus-within) { border-color: #97cabe; box-shadow: 0 10px 28px #143e4512 }
-  & :is(.listing-price a,.offer-action a) { border-color: #aedcd3; background: #f1fbf8 }
+  & .listing-price a { border-color: #c3e5de; background: #effaf7 }
   & :is(.listing-price a,.offer-action a):hover { background: var(--mint); color: #fff }
   & :is(.catalog-stock.ready,.available .offer-status span) { color: #147347; background: #e7f7ed }
-  & :is(.catalog-table th,.offer-table th,.quote-controls h2 span) { background: var(--subtle); color: #465b6b }
+  & :is(.catalog-table th,.offer-table th) { background: var(--subtle); color: #465b6b }
   & :is(.catalog-table td:first-child a,.oos-section[open] > summary) { color: var(--text) }
   & :is(.offer-title,.catalog-offers td:nth-child(4)) { color: #364d5f }
   & .offer-source span { background: #eaf2fc; color: #315c94 }
@@ -167,6 +222,8 @@ html[data-skin=si] :is(.explorer, .product-detail) {
   --danger: var(--alert);
   --gold-line: #e3b57773;
   --selected: #5a302c;
+  --subtle: #352a31;
+  --on-accent: #311d16;
   --courtyard: url(/si-courtyard.webp);
   --lake: url(/si-lake.webp);
   background: var(--base);
@@ -196,7 +253,7 @@ html[data-skin=si] :is(.explorer, .product-detail) {
     letter-spacing: .015em;
     text-shadow: 0 3px 16px #1b0d1b;
   }
-  & .hero-copy h1 { font-size: clamp(29px, 3.2vw, 45px) }
+  & .hero-copy h1 { font-size: clamp(26px, 3.1vw, 43px) }
   & .hero-copy h1::after {
     content: "祀";
     display: inline-block;
@@ -216,7 +273,7 @@ html[data-skin=si] :is(.explorer, .product-detail) {
     content: "";
     position: absolute;
     pointer-events: none;
-    inset: 0 calc(50% - 50vw) -65px;
+    inset: 0;
     background: linear-gradient(90deg, #170f19d9, #190e1aaa 33%, transparent 56%),
       var(--courtyard) center top / cover no-repeat;
     mask-image: linear-gradient(black 67%, transparent 100%);
@@ -241,9 +298,9 @@ html[data-skin=si] :is(.explorer, .product-detail) {
     border-radius: 6px;
   }
   & .explorer-search button:hover { background: #ffe4b3 }
-  & .exhibit-info { gap: 12px; max-width: none; text-shadow: 0 1px 5px #120c13 }
+  & .exhibit-info { background: #251c23df }
   & .exhibit-info b { white-space: nowrap }
-  & .exhibit-info a { border-color: var(--gold-line); padding-left: 12px }
+  & .exhibit-info a { border-color: var(--gold-line) }
   & .exhibit-scene::before { filter: sepia(1) saturate(3) }
   & .exhibit-wing { filter: brightness(.83) saturate(.75) }
   & :is(.pass-tools,.exhibit-switch) { text-shadow: 0 1px 5px #120c13 }
@@ -263,27 +320,21 @@ html[data-skin=si] :is(.explorer, .product-detail) {
     background: linear-gradient(90deg, #1e1420ee, #1d121cb8 32%, transparent 48%),
       var(--courtyard) center / cover;
   }
-  & .product-copy { width: 36%; padding: 26px }
+  & .product-copy { padding: 26px 0 18px }
   & .product-copy h1 { font-size: clamp(30px, 3.1vw, 44px) }
-  & .product-stage .pass-view { width: 33%; background: none }
-  & .product-stage .pass-grip { width: 72% }
-  & .explorer-stats {
-    position: relative;
-    border-radius: 12px;
-    border-color: var(--gold-line);
-    background: linear-gradient(110deg, #38262a, #282129 45%, #372328);
-    box-shadow: inset 0 0 0 4px #271d22, inset 0 0 0 5px #edbc8126, 0 8px 28px #0c080c38;
-  }
+  & .product-stage .pass-view { background: none }
+
+  & .explorer-stats { border-color: var(--gold-line) }
   & :is(.explorer-stats div:nth-child(2),.product-stats > div:last-child) { --tone: #d7b5ef }
   & :is(.explorer-stats dt,.product-stats dt,.listing-summary,.offer-title,.product-labels span) { color: var(--muted) }
-  & :is(.catalog-platforms button,.catalog-controls > *,.catalog-filters input,.catalog-filters select,
-    .quote-actions > *,.product-stats > div,.pass-next,.offer-source span) {
+  & :is(.catalog-filters input,.catalog-filters select,
+    .pass-next,.offer-source span) {
     background: var(--panel);
     color: var(--text);
     border-color: var(--line);
   }
-  & :is(.catalog-platforms button[aria-pressed=true],.catalog-active span,.explorer-suggestion:is(:hover,[aria-selected=true]),
-    .catalog-controls button:is([aria-pressed=true],[aria-expanded=true]),.product-labels span:first-child,.product-stats > div:first-child) {
+  & :is(.catalog-platforms button[aria-pressed=true],.explorer-suggestion:is(:hover,[aria-selected=true]),
+    .catalog-controls button:is([aria-pressed=true],[aria-expanded=true]),.product-labels span:first-child) {
     background: var(--selected);
     border-color: var(--gold-line);
     color: var(--mint);
@@ -306,8 +357,8 @@ html[data-skin=si] :is(.explorer, .product-detail) {
   & .listing:nth-child(4n) { --scene: 15% 96% }
   & .listing:is(:hover,:focus-within) { border-color: var(--gold-line) }
   & .listing-summary { color: #eee3dc }
-  & :is(.listing-price a,.offer-action a) { background: #261922d9; border-color: var(--gold-line) }
-  & :is(.listing-price a,.offer-action a):hover { background: var(--mint); color: var(--base) }
+  & .listing-price a { background: #261922d9; border-color: var(--gold-line) }
+  & .listing-price a:hover { background: var(--mint); color: var(--base) }
 
   @media (min-width: 1600px) {
     & .explorer-hero::before {
@@ -333,27 +384,23 @@ html[data-skin=si] :is(.explorer, .product-detail) {
         var(--courtyard) center / cover;
     }
     & .exhibit-info { gap: 6px }
-    & .product-copy { width: 43% }
+
   }
   @media (max-width: 740px) {
-    & .explorer-hero { padding-top: clamp(155px, 46vw, 240px) }
+
     & .explorer-hero::before {
-      height: clamp(212px, 62vw, 310px);
-      background: var(--courtyard) center / cover;
-      mask-image: linear-gradient(black 53%, transparent);
+      background: linear-gradient(#130e18ef, #21142563, #130e18de), var(--courtyard) center / cover;
     }
     & .explorer-updated { text-shadow: 0 1px 3px #130b15, 0 0 7px #130b15 }
-    & .hero-copy h1 { font-size: clamp(29px, 8.8vw, 40px) }
-    & .exhibit-info { gap: 7px; margin-top: 8px }
+    & .hero-copy h1 { font-size: clamp(24px, 7vw, 32px) }
+    & .exhibit-info { gap: 7px }
     & .exhibit-info a { padding-left: 6px }
     & .product-stage {
-      padding-top: 152px;
-      background: linear-gradient(transparent 94px, var(--panel) 198px),
-        var(--courtyard) center top / auto 212px no-repeat;
+      background: linear-gradient(#1e1420ed, #25182166, #19131ee0), var(--courtyard) center / cover;
     }
-    & .product-copy { width: 100%; padding: 14px 18px 0 }
-    & .product-stage .pass-view { width: 100%; min-height: 226px }
-    & .product-stage .pass-grip { width: min(65%, 220px) }
+    & .product-copy { padding: 14px 0 }
+    & .product-stage .pass-view { width: 100% }
+    & .product-stage .pass-grip { width: min(62%, 208px) }
   }
 }
 

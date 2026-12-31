@@ -60,14 +60,13 @@ export default async function ProductDetail({ params }: DetailProps) {
               </div>
             </div>
             <ProductCard product={cardData(product)} />
+            <dl className="product-stats" aria-label="报价概览">
+              <Metric icon={Tags} label="有货最低价" value={formatCurrency(product.lowestPrice, product.lowestOffer?.currency)} />
+              <Metric icon={BadgeCheck} label="有货" value={product.inStockCount} />
+              <Metric icon={CircleOff} label="缺货" value={product.outOfStockCount} />
+              <Metric icon={Store} label="本站报价" value={product.offerCount + product.outOfStockCount} />
+            </dl>
           </section>
-
-          <dl className="product-stats" aria-label="报价概览">
-            <Metric icon={Tags} label="有货最低价" value={formatCurrency(product.lowestPrice, product.lowestOffer?.currency)} />
-            <Metric icon={BadgeCheck} label="有货" value={product.inStockCount} />
-            <Metric icon={CircleOff} label="缺货" value={product.outOfStockCount} />
-            <Metric icon={Store} label="本站报价" value={product.offerCount + product.outOfStockCount} />
-          </dl>
         </ProductOffersPanel>
 
         <p className="detail-note">

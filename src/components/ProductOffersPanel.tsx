@@ -51,15 +51,6 @@ export function ProductOffersPanel({
     });
   }
 
-  if (error) {
-    return (
-      <div className="quote-message" role="alert">
-        {error}
-        <button onClick={main.reload}>重新加载</button>
-      </div>
-    );
-  }
-
   return (
     <>
       <ProductStale.Provider value={Boolean(stale || data?.stale || oos.data?.stale)}>
@@ -67,7 +58,7 @@ export function ProductOffersPanel({
       </ProductStale.Provider>
       <section className="quotes" aria-labelledby="quotes-title">
         <div className="quote-controls">
-          <h2 id="quotes-title">有货报价 <span>{initialCount.toLocaleString("zh-CN")} 条</span></h2>
+          <h2 id="quotes-title">有货报价 <span>{(data?.total ?? initialCount).toLocaleString("zh-CN")} 条</span></h2>
           <div className="quote-actions">
             <label>
               <ArrowUpDown size={15} />
@@ -81,7 +72,12 @@ export function ProductOffersPanel({
           </div>
         </div>
 
-        {loading ? (
+        {error ? (
+          <div className="quote-message" role="alert">
+            {error}
+            <button onClick={main.reload}>重新加载</button>
+          </div>
+        ) : loading ? (
           <div role="status">
             <span className="sr-only">正在加载报价</span>
             {Array.from({ length: Math.min(Math.max(initialCount, 3), 6) }, (_, index) => (

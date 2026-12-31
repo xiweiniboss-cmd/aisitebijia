@@ -8,9 +8,6 @@ export default function ProductDetailLoading() {
       <div className="detail-width detail-body" role="status">
         <span className="sr-only">正在加载商品详情</span>
         <div className="product-stage detail-placeholder" />
-        <div className="product-stats">
-          {[1, 2, 3, 4].map((key) => <div className="detail-placeholder" key={key} />)}
-        </div>
         <div className="detail-placeholder h-64" />
       </div>
     </main>

@@ -3,17 +3,20 @@
 import {
   ArrowUpDown, ArrowUpRight, CheckCircle2, ChevronDown, CircleOff, Clock3, Database,
   Layers3, LayoutGrid, List, Package, Search, SlidersHorizontal, Store, Table2, X,
+  CodeXml, Smartphone, ChevronUp, Tags,
 } from "lucide-react";
 import { useOffers } from "./useOffers";
 import { InteractiveProductShowcase } from "./InteractiveProductShowcase";
-import "./explorer.css";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { spring } from "motion";
+import { animate } from "motion/mini";
 import { sourceLabel, sourceSecondaryLabel } from "@/components/offerLabels";
 import { AppLogo } from "@/components/AppLogo";
 import { BrandIcon } from "@/components/BrandIcon";
-import { AppearanceSettings } from "./AppearanceSettings";
+import { MarketActions } from "./MarketActions";
+import NumberFlow from "@number-flow/react";
 import { SiBreeze } from "./SiBreeze";
 import { FeedbackChat } from "@/components/FeedbackChat";
 import { OptionalSiPet } from "@/components/OptionalSiPet";
@@ -55,6 +58,7 @@ const scopeOptions = ["products", "offers"] as const;
 
 export function PriceExplorer({ data }: { data: ExplorerData }) {
   const [filtersRestored, setFiltersRestored] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filters, setFilters] = useState(() => parseExplorerInitialState(new URLSearchParams()));
   const { query, platform, productType, stock, sort, minPrice, maxPrice, viewMode, scopeMode } = filters;
@@ -116,10 +120,50 @@ export function PriceExplorer({ data }: { data: ExplorerData }) {
 
   const totalAvailable = data.products.reduce((sum, product) => sum + product.inStockCount, 0);
   const totalOutOfStock = data.products.reduce((sum, product) => sum + product.outOfStockCount, 0);
+  const platformCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const product of data.products) {
+      counts.set(product.platform, (counts.get(product.platform) ?? 0) + 1);
+    }
+    return counts;
+  }, [data.products]);
   const showingOffers = scopeMode === "offers";
+  const scope = useRef<HTMLDivElement>(null);
+  const previousScope = useRef(scopeMode);
+  const rail = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    const changed = previousScope.current !== scopeMode;
+    previousScope.current = scopeMode;
+    if (!changed) return;
+    const line = scope.current?.querySelector<HTMLElement>(".scope-line");
+    const source = scope.current?.querySelector<HTMLElement>('[aria-pressed="false"]');
+    if (!line?.parentElement || !source || !filtersRestored || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const offset = source.offsetLeft - line.parentElement.offsetLeft;
+    const slide = animate(line, {
+      transform: [`translateX(${offset}px)`, "translateX(0px)"],
+    }, { type: spring, stiffness: 580, damping: 34, mass: 0.78 });
+    return () => slide.cancel();
+  }, [scopeMode, filtersRestored]);
+
+  useEffect(() => {
+    const nav = rail.current;
+    if (!nav) return;
+    // Restore a platform near the end of the list without moving the page vertically.
+    function centerSelection() {
+      const selected = nav?.querySelector<HTMLElement>('[aria-pressed="true"]');
+      if (nav && selected && nav.scrollWidth > nav.clientWidth) {
+        nav.scrollLeft = selected.offsetLeft - (nav.clientWidth - selected.offsetWidth) / 2;
+      }
+    }
+    centerSelection();
+    const observer = new ResizeObserver(centerSelection);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [platform]);
   const activeFilters = buildActiveFilters(filters);
   const explorerQueryString = useMemo(() => buildExplorerSearchParams(filters).toString(), [filters]);
-  const { data: offerResponse, loading: offersLoading, error: offersError } = useOffers<OfferListResponse>(
+  const { data: offerResponse, loading: offersLoading, error: offersError, reload } = useOffers<OfferListResponse>(
     `/api/offers?${explorerQueryString}`, showingOffers, "catalog",
   );
   const platformOffers = offerResponse?.rows ?? [];
@@ -144,6 +188,10 @@ export function PriceExplorer({ data }: { data: ExplorerData }) {
     setFilters({ ...parseExplorerInitialState(new URLSearchParams()), viewMode, scopeMode });
   }
 
+  function jumpToCatalog() {
+    document.getElementById("catalog")?.scrollIntoView({ block: "start" });
+  }
+
   const hrefFor = (slug: string) => productDetailHref(slug, explorerQueryString);
 
   return (
@@ -152,116 +200,137 @@ export function PriceExplorer({ data }: { data: ExplorerData }) {
       <header className="explorer-nav">
         <div className="explorer-width">
           <Link href="/" aria-label="可乐AI比价 首页"><AppLogo /></Link>
-          <AppearanceSettings />
+          <ProductSearch query={query} setQuery={(query) => updateFilters({ query })} hrefFor={hrefFor}
+            suggestions={suggestions} resultsQuery={deferredQuery} />
+          <MarketActions />
         </div>
       </header>
 
       <main className="explorer-width">
-        <InteractiveProductShowcase products={data.products} hrefFor={hrefFor}>
-          <SiBreeze />
-          <div className="hero-copy">
-            <div className="explorer-updated">
-              <span />{!data.configured && "内置演示数据 · "}最近更新 <RelativeTime value={data.generatedAt} />
-              {(data.stale || (showingOffers && offerResponse?.stale)) && <small>数据可能不是最新</small>}
+        <div className="market-summary" data-collapsed={collapsed}>
+          <InteractiveProductShowcase products={data.products} hrefFor={hrefFor}>
+            <SiBreeze />
+            <div className="hero-copy">
+              <div className="explorer-updated">
+                <span />{!data.configured && "内置演示数据 · "}最近更新 <RelativeTime value={data.generatedAt} />
+                {(data.stale || (showingOffers && offerResponse?.stale)) && <small>数据可能不是最新</small>}
+              </div>
+              <h1>AI 订阅，<em>一站比价</em></h1>
+              <p>对比各渠道的价格与库存，直达有货最低价。</p>
+              <dl className="explorer-stats" aria-label="全站报价统计">
+                <div><dt><Package />标准商品</dt><dd>{number(data.products.length)}</dd></div>
+                <div><dt><Database />报价总数</dt><dd>{number(data.offerTotal + totalOutOfStock)}</dd></div>
+                <div><dt><CheckCircle2 />有货</dt><dd>{number(totalAvailable)}</dd></div>
+                <div><dt><CircleOff />缺货</dt><dd>{number(totalOutOfStock)}</dd></div>
+              </dl>
             </div>
-            <h1>AI 订阅，一站比价</h1>
-            <p>汇集多平台渠道报价，快速找到有货最低价。</p>
-            <ProductSearch query={query} setQuery={(query) => updateFilters({ query })} hrefFor={hrefFor}
-              suggestions={suggestions} resultsQuery={deferredQuery} />
-          </div>
-        </InteractiveProductShowcase>
-
-        <dl className="explorer-stats" aria-label="全站报价统计">
-          <div><dt><Package />标准商品</dt><dd>{number(data.products.length)}</dd></div>
-          <div><dt><Database />报价总数</dt><dd>{number(data.offerTotal + totalOutOfStock)}</dd></div>
-          <div><dt><CheckCircle2 />有货</dt><dd>{number(totalAvailable)}</dd></div>
-          <div><dt><CircleOff />缺货</dt><dd>{number(totalOutOfStock)}</dd></div>
-        </dl>
+          </InteractiveProductShowcase>
+          {data.products.length > 0 && (
+            <button className="exhibit-toggle" type="button" aria-expanded={!collapsed}
+              aria-controls="market-deck" onClick={() => setCollapsed(!collapsed)}>
+              {collapsed ? "展开展台" : "收起展台"}<ChevronUp size={14} />
+            </button>
+          )}
+        </div>
 
         <section id="catalog" aria-label="商品比价">
-          <nav className="catalog-platforms" aria-label="按平台筛选">
+          <nav ref={rail} className="catalog-platforms" aria-label="按平台筛选">
+            <h2>平台分类</h2>
             {platforms.map((item) => (
               <button key={item} aria-pressed={platform === item}
-                onClick={(event) => {
+                onClick={() => {
                   updateFilters({ platform: item });
-                  event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                  if (document.getElementById("catalog")!.getBoundingClientRect().top < 0) jumpToCatalog();
                 }}>
-                {item === "全部" ? <Layers3 size={17} /> : <PlatformMark platform={item} />}{item}
+                {item === "全部" ? <Layers3 size={18} /> : <PlatformMark platform={item} />}
+                {item === "全部" ? "全部平台" : item}
+                <small aria-hidden="true">{item === "全部" ? data.products.length : platformCounts.get(item) ?? 0}</small>
               </button>
             ))}
           </nav>
-
-          <div className="catalog-toolbar">
-            <div className="catalog-scope">
-              <button aria-pressed={!showingOffers} onClick={() => updateFilters({ scopeMode: "products" })}>标准商品</button>
-              <button aria-pressed={showingOffers} onClick={() => updateFilters({ scopeMode: "offers" })}>全部报价</button>
-              <span role="status">{showingOffers && offersLoading ? "加载中" : `共 ${number(resultCount)} ${showingOffers ? "条" : "个"}`}</span>
-            </div>
-            <div className="catalog-controls">
-              <button aria-expanded={filtersOpen} aria-controls="catalog-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
-                <SlidersHorizontal size={16} />筛选{activeFilters.length > 0 && <b>{activeFilters.length}</b>}
-              </button>
-              <label>
-                <ArrowUpDown size={15} />
-                <select aria-label="排序方式" value={sort} onChange={(e) => updateFilters({ sort: e.target.value as SortMode })}>
-                  <option value="available_price">{query.trim() && !showingOffers ? "相关度优先" : "有货优先"}</option>
-                  <option value="price">价格升序</option>
-                  <option value="updated">最近更新</option>
-                  <option value="channels">{showingOffers ? "渠道名称" : "报价数量"}</option>
-                </select>
-                <ChevronDown size={14} />
-              </label>
-              {!showingOffers && (
-                <div role="group" aria-label="展示方式">
-                  <button aria-pressed={viewMode === "cards"} aria-label="卡片" title="卡片" onClick={() => updateFilters({ viewMode: "cards" })}><LayoutGrid size={17} /></button>
-                  <button aria-pressed={viewMode === "table"} aria-label="表格" title="表格" onClick={() => updateFilters({ viewMode: "table" })}><Table2 size={17} /></button>
-                </div>
-              )}
-            </div>
-          </div>
-          {activeFilters.length > 0 && (
-            <div className="catalog-active">
-              {activeFilters.map((label, index) => <span key={index}>{label}</span>)}
-              <button onClick={resetFilters}><X size={14} />清空筛选</button>
-            </div>
-          )}
-
-          <div className="catalog-filters" id="catalog-filters" hidden={!filtersOpen}>
-            <label>商品类型
-              <select value={productType} onChange={(e) => updateFilters({ productType: e.target.value as ExplorerState["productType"] })}>
-                {productTypes.map((item) => <option key={item} value={item}>{productTypeLabel(item)}</option>)}
-              </select>
-            </label>
-            <label>库存
-              <select value={stock} onChange={(e) => updateFilters({ stock: e.target.value as ExplorerState["stock"] })}>
-                <option value="all">全部库存</option>
-                <option value="available">有货</option>
-                <option value="out_of_stock">含缺货渠道</option>
-              </select>
-            </label>
-            <label>最低价<input type="number" min="0" step="any" inputMode="decimal" placeholder="¥ 不限" value={minPrice} onChange={(e) => updateFilters({ minPrice: e.target.value })} /></label>
-            <label>最高价<input type="number" min="0" step="any" inputMode="decimal" placeholder="¥ 不限" value={maxPrice} onChange={(e) => updateFilters({ maxPrice: e.target.value })} /></label>
-            <button onClick={resetFilters}>重置筛选</button>
-          </div>
-
-          {showingOffers ? (
-            offersLoading ? <EmptyState text="正在加载报价" /> :
-            offersError ? <EmptyState text={offersError} /> :
-            platformOffers.length ? (
-              <>
-                {offerResponse?.limited && (
-                  <p className="catalog-note">共 {offerResponse.total} 条报价，先展示前 {platformOffers.length} 条。可继续缩小筛选范围。</p>
+          <div className="catalog-results">
+            <div className="catalog-toolbar">
+              <div className="catalog-scope" ref={scope}>
+                <button aria-pressed={!showingOffers} onClick={() => updateFilters({ scopeMode: "products" })}>
+                  <Package size={16} />标准商品{!showingOffers && <i className="scope-line" aria-hidden />}
+                </button>
+                <button aria-pressed={showingOffers} onClick={() => updateFilters({ scopeMode: "offers" })}>
+                  <Tags size={16} />全部报价{showingOffers && <i className="scope-line" aria-hidden />}
+                </button>
+                <span role="status">{showingOffers && offersLoading ? "加载中" : (
+                  <>共 <NumberFlow value={resultCount} locales="zh-CN" transformTiming={{ duration: 280 }} /> {showingOffers ? "条" : "个"}</>
+                )}</span>
+              </div>
+              <div className="catalog-controls">
+                <button aria-expanded={filtersOpen} aria-controls="catalog-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+                  <SlidersHorizontal size={16} />筛选{activeFilters.length > 0 && <b>{activeFilters.length}</b>}
+                </button>
+                <label>
+                  <ArrowUpDown size={15} />
+                  <select aria-label="排序方式" value={sort} onChange={(e) => updateFilters({ sort: e.target.value as SortMode })}>
+                    <option value="available_price">{query.trim() && !showingOffers ? "相关度优先" : "有货优先"}</option>
+                    <option value="price">价格升序</option>
+                    <option value="updated">最近更新</option>
+                    <option value="channels">{showingOffers ? "渠道名称" : "报价数量"}</option>
+                  </select>
+                  <ChevronDown size={14} />
+                </label>
+                {!showingOffers && (
+                  <div role="group" aria-label="展示方式">
+                    <button aria-pressed={viewMode === "cards"} aria-label="卡片" title="卡片" onClick={() => updateFilters({ viewMode: "cards" })}><LayoutGrid size={17} /></button>
+                    <button aria-pressed={viewMode === "table"} aria-label="表格" title="表格" onClick={() => updateFilters({ viewMode: "table" })}><Table2 size={17} /></button>
+                  </div>
                 )}
-                <PlatformOfferTable rows={platformOffers} />
-              </>
-            ) : <EmptyState text="没有符合条件的报价，请放宽筛选条件。" />
-          ) : !products.length ? (
-            <EmptyState text="没有符合条件的商品，请放宽筛选条件。" />
-          ) : viewMode === "cards" ? (
-            <div className="catalog-grid">
-              {products.map((product) => <Listing key={product.id} product={product} href={hrefFor(product.slug)} />)}
+              </div>
             </div>
-          ) : <ProductTable products={products} hrefFor={hrefFor} />}
+            {activeFilters.length > 0 && (
+              <div className="catalog-active">
+                {activeFilters.map(({ label, clear }, index) => (
+                  <button key={index} className="active-filter" aria-label={`移除筛选 ${label}`} onClick={() => updateFilters(clear)}>
+                    {label}<X size={13} />
+                  </button>
+                ))}
+                <button onClick={resetFilters}><X size={14} />清空筛选</button>
+              </div>
+            )}
+
+            <div className="catalog-filters" id="catalog-filters" hidden={!filtersOpen}>
+              <label>商品类型
+                <select value={productType} onChange={(e) => updateFilters({ productType: e.target.value as ExplorerState["productType"] })}>
+                  {productTypes.map((item) => <option key={item} value={item}>{productTypeLabel(item)}</option>)}
+                </select>
+              </label>
+              <label>库存
+                <select value={stock} onChange={(e) => updateFilters({ stock: e.target.value as ExplorerState["stock"] })}>
+                  <option value="all">全部库存</option>
+                  <option value="available">有货</option>
+                  <option value="out_of_stock">含缺货渠道</option>
+                </select>
+              </label>
+              <label>最低价<input type="number" min="0" step="any" inputMode="decimal" placeholder="¥ 不限" value={minPrice} onChange={(e) => updateFilters({ minPrice: e.target.value })} /></label>
+              <label>最高价<input type="number" min="0" step="any" inputMode="decimal" placeholder="¥ 不限" value={maxPrice} onChange={(e) => updateFilters({ maxPrice: e.target.value })} /></label>
+              <button onClick={resetFilters}>重置筛选</button>
+            </div>
+
+            {showingOffers ? (
+              offersLoading ? <EmptyState text="正在加载报价" /> :
+              offersError ? <EmptyState text={offersError} action={reload} label="重新加载" /> :
+              platformOffers.length ? (
+                <>
+                  {offerResponse?.limited && (
+                    <p className="catalog-note">共 {offerResponse.total} 条报价，先展示前 {platformOffers.length} 条。可继续缩小筛选范围。</p>
+                  )}
+                  <PlatformOfferTable rows={platformOffers} />
+                </>
+              ) : <EmptyState text="没有符合条件的报价" action={resetFilters} label="清空筛选" />
+            ) : !products.length ? (
+              <EmptyState text="没有符合条件的商品" action={resetFilters} label="清空筛选" />
+            ) : viewMode === "cards" ? (
+              <div className="catalog-grid">
+                {products.map((product) => <Listing key={product.id} product={product} href={hrefFor(product.slug)} />)}
+              </div>
+            ) : <ProductTable products={products} hrefFor={hrefFor} />}
+          </div>
         </section>
       </main>
       <footer className="explorer-width">
@@ -280,7 +349,9 @@ function RelativeTime({ value }: { value: string | null | undefined }) {
 }
 
 function PlatformMark({ platform }: { platform: string }) {
-  return <span className="platform-mark" data-brand={platform}><BrandIcon platform={platform} /></span>;
+  return <span className="platform-mark" data-brand={platform}>
+    {platform === "接码" ? <Smartphone size={18} /> : platform === "API/CDK" ? <CodeXml size={18} /> : <BrandIcon platform={platform} />}
+  </span>;
 }
 
 function highlightPattern(query: string) {
@@ -298,6 +369,18 @@ function ProductSearch({ query, setQuery, suggestions, resultsQuery, hrefFor }: 
 }) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (event.isComposing || event.defaultPrevented || event.altKey || document.querySelector("dialog[open]")) return;
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
+      event.preventDefault();
+      input.current?.focus();
+      input.current?.select();
+    }
+    document.addEventListener("keydown", shortcut);
+    return () => document.removeEventListener("keydown", shortcut);
+  }, []);
   const list = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -335,10 +418,11 @@ function ProductSearch({ query, setQuery, suggestions, resultsQuery, hrefFor }: 
       event.preventDefault();
       if (selected) return choose(selected);
       close();
+      input.current?.blur();
       document.getElementById("catalog")?.scrollIntoView();
     }}>
       <Search size={21} />
-      <input aria-label="搜索商品、平台或渠道" type="search" placeholder="搜索商品、平台或渠道"
+      <input ref={input} aria-keyshortcuts="Control+k Meta+k" aria-label="搜索商品、平台或渠道" type="search" placeholder="搜索商品、平台或渠道"
         role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={expanded}
         aria-controls={expanded ? "search-suggestions" : undefined}
         aria-activedescendant={selected ? `suggestion-${selected.slug}` : undefined}
@@ -361,6 +445,7 @@ function ProductSearch({ query, setQuery, suggestions, resultsQuery, hrefFor }: 
           const count = suggestions.length;
           setActive(event.key === "ArrowDown" ? (active + 1) % count : active <= 0 ? count - 1 : active - 1);
         }} />
+      {!query && <kbd aria-hidden="true">Ctrl K</kbd>}
       <button type="submit">搜索</button>
       <span className="sr-only" aria-live="polite" aria-atomic="true">
         {expanded && !pending && `“${query.trim()}”有 ${suggestions.length} 条商品建议`}
@@ -390,8 +475,10 @@ function ProductSearch({ query, setQuery, suggestions, resultsQuery, hrefFor }: 
   );
 }
 
-function EmptyState({ text }: { text: string }) {
-  return <div className="catalog-empty" role="status"><List size={22} />{text}</div>;
+function EmptyState({ text, action, label }: { text: string; action?: () => void; label?: string }) {
+  return <div className="catalog-empty" role="status"><List size={22} />{text}
+    {action && <button onClick={action}>{label}</button>}
+  </div>;
 }
 
 function Stock({ available }: { available: boolean }) {
@@ -419,30 +506,32 @@ function Listing({ product, href }: { product: ExplorerProductSummary; href: str
         <div><h2><ProductLink href={href}>{product.displayName}</ProductLink></h2><small>{product.platform} · {productTypeLabel(product.productType)}</small></div>
         <Stock available={product.inStockCount > 0} />
       </div>
-      <p className="listing-summary">{product.summary}</p>
+      <p className="listing-summary" title={product.summary}>{product.summary}</p>
       <div className="listing-price">
         <div>有货最低价<strong>{formatCurrency(product.lowestPrice, offer?.currency)}</strong></div>
-        <ProductLink href={href} label={`查看${product.displayName}报价`}>查看报价 <ArrowUpRight size={16} /></ProductLink>
+        <ProductLink href={href} label={`查看报价，${product.displayName}`}>查看报价 <ArrowUpRight size={16} /></ProductLink>
       </div>
       <div className="listing-counts">
         <span>有货 <b>{number(product.inStockCount)}</b></span>
         <span>缺货 <b>{number(product.outOfStockCount)}</b></span>
         <span>报价 <b>{number(product.offerCount + product.outOfStockCount)}</b></span>
       </div>
-      {offer && (
-        <div className="listing-source">
-          <span><Store size={14} />{sourceLabel(offer)} {flags.join(" ")}</span>
-          <p title={offer.sourceTitle}>{offer.sourceTitle}</p>
-        </div>
-      )}
-      <div className="listing-time"><Clock3 size={13} />更新于 <RelativeTime value={product.latestSeenAt} /></div>
+      <div className="listing-meta">
+        {offer && (
+          <div className="listing-source">
+            <span><Store size={14} />{sourceLabel(offer)} {flags.join(" ")}</span>
+            <p title={offer.sourceTitle}>{offer.sourceTitle}</p>
+          </div>
+        )}
+        <div className="listing-time"><Clock3 size={13} /><RelativeTime value={product.latestSeenAt} /></div>
+      </div>
     </article>
   );
 }
 
 function ProductTable({ products, hrefFor }: { products: ExplorerProductSummary[]; hrefFor: (slug: string) => string }) {
   return (
-    <div className="catalog-table" role="region" aria-label="商品报价表，可横向滚动" tabIndex={0}>
+    <div className="catalog-table" role="region" aria-label="商品报价表" tabIndex={0}>
       <table>
         <thead><tr>{["标准商品", "平台", "类型", "最低价", "库存", "报价数", "最低渠道", "最近更新", "操作"].map((key) => <th scope="col" key={key}>{key}</th>)}</tr></thead>
         <tbody>{products.map((product) => {
@@ -533,14 +622,13 @@ function productSortPenalty(product: ExplorerProductSummary): number {
   return 0;
 }
 
-function buildActiveFilters({ query, platform, productType, stock, minPrice, maxPrice }: ExplorerState): string[] {
-  const filters: string[] = [];
-  if (query.trim()) filters.push(query.trim());
-  if (platform !== "全部") filters.push(platform);
-  if (productType !== "全部") filters.push(productTypeLabel(productType));
-  if (stock === "available") filters.push("有货");
-  if (stock === "out_of_stock") filters.push("含缺货渠道");
-  if (minPrice || maxPrice) filters.push(`¥${minPrice || "0"}-${maxPrice || "不限"}`);
+function buildActiveFilters({ query, platform, productType, stock, minPrice, maxPrice }: ExplorerState) {
+  const filters: { label: string; clear: Partial<ExplorerState> }[] = [];
+  if (query.trim()) filters.push({ label: query.trim(), clear: { query: "" } });
+  if (platform !== "全部") filters.push({ label: platform, clear: { platform: "全部" } });
+  if (productType !== "全部") filters.push({ label: productTypeLabel(productType), clear: { productType: "全部" } });
+  if (stock !== "all") filters.push({ label: stock === "available" ? "有货" : "含缺货渠道", clear: { stock: "all" } });
+  if (minPrice || maxPrice) filters.push({ label: `¥${minPrice || "0"}–${maxPrice || "不限"}`, clear: { minPrice: "", maxPrice: "" } });
   return filters;
 }
 

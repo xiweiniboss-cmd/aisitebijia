@@ -39,8 +39,11 @@ function dockSpace(rect: DOMRect, x: number, width: number, height: number) {
       top = Math.max(top, search.bottom + 8);
     }
   }
+  // Keep the dock below the overview controls, even as its stage folds.
+  const toggle = document.querySelector(".exhibit-toggle")?.getBoundingClientRect();
+  if (toggle && overlaps(toggle)) top = Math.max(top, toggle.bottom + 8);
   for (const element of document.querySelectorAll(
-    ".exhibit-switch, .pass-tools, .exhibit-info a, .catalog-platforms, .catalog-toolbar, .product-stats > div:first-child, .quotes",
+    ".market-summary[data-collapsed=true], .exhibit-switch, .pass-tools, .exhibit-info a, .catalog-platforms, .catalog-toolbar, .product-stats > div:first-child, .quotes",
   )) {
     const box = element.getBoundingClientRect();
     if (overlaps(box)) bottom = Math.min(bottom, box.top - 8);
@@ -62,7 +65,7 @@ function avoidActions(x: number, y: number, top: number, bottom: number) {
   // Probe only the column below the avatar, even on pages with many quotes.
   for (const dy of [2, 22, 42]) {
     const action = document.elementsFromPoint(x, y + dy)
-      .find((el) => el.matches(".listing-price a, .offer-action a, .catalog-table a, .exhibit-info a"));
+      .find((el) => el.matches(".listing-price a, .offer-action a, .catalog-table a, .exhibit-info a, .catalog-toolbar button, .catalog-platforms button, .exhibit-toggle, .quote-actions select"));
     if (!action) continue;
     const box = action.getBoundingClientRect();
     return box.top - 50 >= top ? box.top - 50 : Math.min(box.bottom + 6, bottom - 44);
@@ -152,7 +155,8 @@ export default function SiPet() {
       let y = Math.min(limit - size, Math.max(top, preferred));
       if (folded) y = avoidActions(dock.left ? rect.left + 32 : rect.right - 32, y, rect.top, rect.bottom);
       pet.style.top = y - rect.top + "px";
-      pet.style.left = (dock.left ? 0 : rect.width - (folded ? 44 : width)) + "px";
+      // Anchor to the viewport edge in CSS between resize events (notably on WebKit).
+      pet.style.left = dock.left ? "0px" : folded ? "calc(100% - 44px)" : "auto";
       if (bubble) {
         // The scroll's rollers extend 12px beyond the paper on both ends.
         const edge = 12;
@@ -170,11 +174,16 @@ export default function SiPet() {
     const observer = new ResizeObserver(place);
     observer.observe(bounds);
     observer.observe(pet);
+    // Reposition when folding the stage or when a long plan title wraps.
+    const stage = document.querySelector(".market-summary, .product-stage");
+    if (stage) observer.observe(stage);
     if (bubble) observer.observe(bubble);
     window.addEventListener("scroll", scroll, { passive: true });
+    window.addEventListener("resize", place);
     return () => {
       observer.disconnect();
       window.removeEventListener("scroll", scroll);
+      window.removeEventListener("resize", place);
     };
   }, [dock, folded, status, open]);
 

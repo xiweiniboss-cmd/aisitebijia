@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppLogo } from "@/components/AppLogo";
-import { AppearanceSettings } from "./AppearanceSettings";
+import { MarketActions } from "./MarketActions";
 import { FeedbackChat } from "@/components/FeedbackChat";
 import { OptionalSiPet } from "@/components/OptionalSiPet";
 
@@ -29,7 +29,7 @@ export function ProductDetailHeader() {
               <ArrowLeft size={16} />
               返回首页
             </Link>
-            <AppearanceSettings />
+            <MarketActions />
           </div>
         </div>
       </header>

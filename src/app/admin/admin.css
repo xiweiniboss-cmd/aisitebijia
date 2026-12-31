@@ -1,1 +1,275 @@
-@import url("https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;600;700;800&display=swap");
+.admin-console {
+  --admin-accent: #007761;
+  --admin-ink: #13252e;
+  --admin-dim: #526974;
+  --admin-tint: #e3f6f0;
+  --admin-line: #dfe7e9;
+  --admin-shadow: 0 4px 15px #16344608, 0 1px 3px #192e4804;
+  color-scheme: light;
+  color: var(--admin-ink);
+  background: #f4f7f8;
+  min-height: 100dvh;
+  overflow-wrap: anywhere;
+}
+.admin-width { width: min(1320px, 94%); margin-inline: auto }
+.admin-console :is(a, button, input, select, textarea) { scroll-margin-top: 85px }
+.admin-console :is(button, select) { cursor: pointer }
+.admin-console :disabled { cursor: default }
+.admin-console :is(button,a,input,select,textarea):focus-visible {
+  outline: 2px solid var(--admin-accent);
+  outline-offset: 3px;
+}
+.admin-header {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: #ffffffef;
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--admin-line);
+}
+.admin-header .admin-width, .admin-back, .admin-signin button, .admin-field, .admin-metrics dt,
+.admin-tabs button {
+  display: flex;
+  align-items: center;
+}
+.admin-header .admin-width { min-height: 70px; gap: 20px }
+.admin-header h1 {
+  font-size: 16px;
+  letter-spacing: .01em;
+  line-height: 1.4;
+  font-weight: 700;
+  border-left: 1px solid var(--admin-line);
+  padding-left: 20px;
+}
+.admin-back {
+  margin-left: auto;
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  height: 40px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.admin-back:hover { border-color: var(--admin-accent); color: var(--admin-accent) }
+.admin-main { padding-block: 24px 54px }
+
+/* Keep the password prompt independent from the operational dashboard. */
+.admin-console[data-locked=true] {
+  background:
+    radial-gradient(ellipse 40% 44% at 55% 38%, #a8ebe958, transparent),
+    radial-gradient(circle, #cddfdfb0 .7px, transparent 1px) center / 19px 19px,
+    #f6f9fa;
+}
+.admin-console[data-locked=true] .admin-main { width: min(440px, 92%); padding-top: clamp(28px, 13vh, 140px) }
+.admin-signin {
+  padding: clamp(24px, 4vw, 36px);
+  background: #fff;
+  border: 1px solid var(--admin-line);
+  border-radius: 21px;
+  box-shadow: 0 20px 48px #16384e0a, 0 3px 9px #18313c06;
+}
+.admin-key {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  margin-bottom: 20px;
+  color: var(--admin-accent);
+  border: 1px solid #bde3dc;
+  background: var(--admin-tint);
+  border-radius: 15px;
+}
+.admin-signin h2 { font-size: 26px; font-weight: 800; letter-spacing: -.02em }
+.admin-signin p { margin: 8px 0 24px; font-size: 14px; line-height: 1.7; color: var(--admin-dim) }
+.admin-signin label { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 600 }
+.admin-field {
+  gap: 10px;
+  border-radius: 11px;
+  padding: 2px 2px 2px 14px;
+  background: #f8fafb;
+  color: var(--admin-dim);
+  border: 1px solid #ceddde;
+}
+.admin-field input { flex: 1; min-width: 0; font-size: 16px; color: var(--admin-ink); line-height: 40px }
+.admin-field input::placeholder { font-size: 14px; color: var(--admin-dim) }
+.admin-field:focus-within { border-color: var(--admin-accent); box-shadow: 0 0 0 3px var(--admin-tint) }
+.admin-console .admin-field input:focus-visible { outline: none }
+.admin-signin button { justify-content: center; gap: 8px; border-radius: 10px }
+.admin-field button { height: 40px; width: 40px }
+.admin-field button:hover { background: var(--admin-tint); color: var(--admin-accent) }
+.admin-signin button[type=submit], .admin-console .admin-primary {
+  background: var(--admin-accent);
+  color: white;
+  font-weight: 650;
+}
+.admin-signin button[type=submit] { width: 100%; margin-top: 20px; height: 46px; font-size: 15px }
+.admin-signin button[type=submit]:disabled { opacity: .72 }
+.admin-signin button[type=submit]:hover:enabled, .admin-console .admin-primary:hover:enabled { background: #005d4c }
+
+.admin-metrics {
+  display: grid;
+  grid-template-columns: repeat(5,minmax(0,1fr));
+  border: 1px solid var(--admin-line);
+  border-radius: 16px;
+  background: white;
+  padding: 19px 0;
+  margin-bottom: 20px;
+  box-shadow: var(--admin-shadow);
+}
+.admin-metrics > div { padding-left: clamp(18px, 2.6vw, 34px) }
+.admin-metrics > div + div { border-left: 1px solid var(--admin-line) }
+.admin-metrics dt { gap: 7px; font-size: 13px; color: var(--admin-dim) }
+.admin-metrics svg { color: var(--admin-accent) }
+.admin-metrics dd { margin-top: 4px; font-size: 25px; font-weight: 800; font-variant-numeric: tabular-nums }
+.admin-workspace {
+  display: grid;
+  grid-template-columns: 183px minmax(0,1fr);
+  gap: 20px;
+  align-items: start;
+}
+.admin-tabs {
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 87px;
+  padding: 10px;
+  gap: 4px;
+  background: white;
+  border: 1px solid var(--admin-line);
+  border-radius: 15px;
+  max-height: calc(100dvh - 104px);
+  overflow: auto;
+  box-shadow: var(--admin-shadow);
+}
+.admin-tabs button {
+  padding: 0 13px;
+  gap: 10px;
+  flex-shrink: 0;
+  min-height: 44px;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--admin-dim);
+  border-radius: 9px;
+}
+.admin-tabs button:hover { background: #f6f9fa }
+.admin-tabs button:focus-visible { outline-offset: -2px }
+.admin-tabs button[aria-selected=true] { background: var(--admin-tint); color: var(--admin-accent) }
+.admin-tabs button span { margin-left: auto; font-size: 12px; font-weight: 700 }
+.admin-workspace [role=tabpanel], .admin-workspace [role=tabpanel] > * { min-width: 0 }
+.admin-panel, .admin-empty, .admin-submission {
+  border-radius: 15px;
+  background: white;
+  box-shadow: var(--admin-shadow);
+}
+.admin-panel { padding: 20px; border: 1px solid var(--admin-line); min-width: 0 }
+.admin-panel > div:first-child { font-size: 16px; font-weight: 750 }
+.admin-panel > div:first-child svg { color: var(--admin-accent) }
+.admin-panel form :is(input,select,textarea), .admin-toolbar input {
+  border-color: #cfdddf;
+  border-radius: 9px;
+  min-height: 42px;
+}
+.admin-panel form label > span { font-size: 13px; font-weight: 600; color: var(--admin-dim) }
+.admin-panel form button[type=submit] { height: 44px }
+.admin-empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  padding: 45px 18px;
+  min-height: 212px;
+  text-align: center;
+  border: 1px dashed #c7d6dc;
+}
+.admin-empty > svg { color: var(--admin-accent) }
+.admin-empty p:last-child { color: var(--admin-dim); font-size: 13px }
+.admin-workspace :is(input,select,textarea) { max-width: 100%; min-width: 0 }
+.admin-workspace button.rounded-lg { border-radius: 9px; font-weight: 600; min-height: 36px; justify-content: center }
+.admin-workspace button.rounded-lg.bg-white:hover:enabled { border-color: #b6cdca; background: #f5f9f8 }
+.admin-workspace button[role=checkbox] { min-width: 23px; min-height: 23px; border-radius: 6px }
+.admin-toolbar { gap: 8px; align-items: center }
+.admin-toolbar > .relative { min-width: min(230px, 100%) }
+.admin-toolbar button.rounded-lg { min-height: 40px }
+.admin-toolbar > button:last-of-type:has(.lucide-trash-2) { margin-left: auto }
+.admin-sources { container-type: inline-size }
+.admin-source-head, .admin-source-row {
+  display: grid;
+  grid-template-columns: 26px minmax(0,1fr) 50px 95px 90px 130px 240px;
+  gap: 9px;
+  align-items: center;
+  font-size: 13px;
+}
+.admin-source-row > :nth-child(5) { justify-self: start }
+.admin-source-row > :last-child { gap: 6px }
+.admin-source-row button.rounded-lg { padding-inline: 10px }
+@container (max-width: 902px) {
+  .admin-source-head { display: none }
+  .admin-source-row {
+    grid-template-columns: 26px 1fr auto;
+    grid-template-areas: "mark name state" ". method count" ". time time" ". actions actions";
+    gap: 8px 10px;
+  }
+  .admin-source-row > :first-child { grid-area: mark }
+  .admin-source-row > :nth-child(2) { grid-area: name }
+  .admin-source-row > :nth-child(3) { grid-area: count; text-align: right }
+  .admin-source-row > :nth-child(3) span { display: inline }
+  .admin-source-row > :nth-child(4) { grid-area: method }
+  .admin-source-row > :nth-child(5) { grid-area: state }
+  .admin-source-row > :nth-child(6) { grid-area: time }
+  .admin-source-row > :last-child { grid-area: actions }
+}
+@media (max-width: 1100px) {
+  .admin-workspace { grid-template-columns: minmax(0,1fr); gap: 14px }
+  .admin-tabs {
+    flex-direction: row;
+    position: relative;
+    top: 0;
+    scrollbar-width: thin;
+    padding: 6px;
+    border-radius: 13px;
+    max-height: none;
+  }
+  .admin-tabs button { flex: 1 0 auto; justify-content: center; gap: 7px; padding-inline: 12px }
+  .admin-tabs button span { margin-left: 0 }
+}
+@media (max-width: 740px) {
+  .admin-width { width: calc(100% - 24px) }
+  .admin-header .admin-width { min-height: 60px; gap: 10px }
+  .admin-header .admin-width > a:first-child span { font-size: 17px; gap: 6px }
+  .admin-header .admin-width img { width: 31px; height: 31px }
+  .admin-header h1 { font-size: 14px; padding-left: 10px }
+  .admin-back { font-size: 13px; padding-inline: 9px; gap: 4px }
+  .admin-main { padding-top: 13px }
+  .admin-console[data-locked=true] .admin-main { padding-top: 6vh }
+  .admin-metrics { padding-block: 13px; margin-bottom: 13px; border-radius: 13px }
+  .admin-metrics > div { padding: 0; text-align: center }
+  .admin-metrics dt { justify-content: center; font-size: 12px }
+  .admin-metrics svg { display: none }
+  .admin-metrics dd { font-size: 18px }
+  .admin-panel { padding: 14px }
+  .admin-toolbar { gap: 7px }
+  .admin-toolbar > .relative { min-width: 100% }
+  .admin-toolbar button { flex-grow: 1 }
+  .admin-submission > div:first-child { flex-wrap: wrap; padding: 12px; gap: 8px }
+  .admin-submission > div:first-child > :last-child:not(button) { width: 100%; justify-content: end }
+  .admin-workspace button.rounded-lg { min-height: 40px }
+  .admin-workspace :is(input,select,textarea) { font-size: 16px }
+  .admin-source-row > :last-child { margin-left: -36px }
+}
+@media (max-width: 365px) {
+  .admin-header .admin-width { gap: 6px }
+  .admin-header h1 { padding-left: 6px }
+  .admin-header .admin-width > a:first-child span { font-size: 16px }
+  .admin-back svg { display: none }
+  .admin-source-row { grid-template-areas: "mark name name" ". method state" ". time count" ". actions actions" }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .admin-signin, .admin-workspace [role=tabpanel] { animation: admin-appear .24s cubic-bezier(.2,.76,.24,1) }
+  .admin-console :is(button, .admin-back) { transition: background-color .18s, border-color .18s, color .18s, scale .17s }
+  .admin-console button:active:enabled { scale: .98 }
+  @keyframes admin-appear { from { opacity: .4; transform: translateY(6px) } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-console * { animation: none; transition: none }
+}

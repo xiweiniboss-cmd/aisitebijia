@@ -8,8 +8,8 @@
     z-index: 100;
     overflow: hidden;
     pointer-events: none;
-    --turn: 1.65s;
-    --landing: 1.25s;
+    --turn: 1.08s;
+    --landing: .72s;
   }
 
   /* If hydration fails, CSS still uncovers the server-rendered page. */
@@ -20,7 +20,7 @@
     content: "";
     position: absolute;
     inset: 0;
-    background: black;
+    background: #07131e;
   }
 
   .showcase-intro::after {
@@ -32,7 +32,7 @@
     padding: 0;
     z-index: 1;
     perspective: 950px;
-    animation: showcase-ignite .85s ease-out both;
+    animation: showcase-ignite .46s ease-out both;
   }
   .intro-flight {
     width: min(58vw, 348px);
@@ -43,7 +43,7 @@
   }
 
   .showcase-intro[data-phase="opening"] .intro-flight {
-    animation: showcase-lift .7s ease-out both;
+    animation: showcase-lift .42s cubic-bezier(.2,.76,.24,1) both;
   }
   @keyframes showcase-lift {
     from { transform: rotateX(12deg) rotateY(-49deg) scale(.66) }
@@ -56,7 +56,7 @@
     inset: 0;
     transform-style: preserve-3d;
     transform: rotateX(10deg) rotateY(-19deg) rotateZ(-8deg);
-    animation: showcase-turn var(--turn) cubic-bezier(.38, 0, .45, 1) both;
+    animation: showcase-turn var(--turn) cubic-bezier(.32, 0, .32, 1) both;
   }
   .intro-card[data-quoted="false"] { animation-play-state: paused }
   .intro-card .pass-face {
@@ -100,7 +100,7 @@
     animation: showcase-land var(--landing) cubic-bezier(.32, 0, .18, 1) both;
   }
   @keyframes intro-curtain {
-    0%, 32% { opacity: 1 }
+    0%, 18% { opacity: 1 }
     100% { opacity: 0 }
   }
   @keyframes showcase-reveal {

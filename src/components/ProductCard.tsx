@@ -239,7 +239,7 @@ export function ProductCard({ product, nextTier }: {
       </div>
       <div className="pass-tools">
         <span><Move3d size={16} />{status === "旋转中" ? status : "拖动旋转"}</span>
-        <button type="button" onClick={() => turnTo(initial.x, initial.y)} aria-label="恢复初始视角">
+        <button type="button" onClick={() => turnTo(initial.x, initial.y)} aria-label="复位，恢复初始视角">
           <RotateCcw size={14} />复位
         </button>
       </div>

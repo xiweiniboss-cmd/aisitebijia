@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { createPortal } from "react-dom";
+import { CloudUpload, ImagePlus, MessagesSquare, SendHorizontal, X } from "lucide-react";
+import { useDropzone } from "react-dropzone";
 import { presenceText, type Session } from "./FeedbackChat";
 import "./chat.css";
 
@@ -148,7 +150,6 @@ export default function Chat({ session: initial, saveSession, close }: Props): R
   const [tick, setTick] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLInputElement>(null);
   const cursor = useRef(0);
 
   const forget = useCallback((notice: string) => {
@@ -280,16 +281,23 @@ export default function Chat({ session: initial, saveSession, close }: Props): R
 
   const onToken = useCallback((token: string) => setHuman(token), []);
 
-  function pick(candidate?: File) {
-    if (!candidate) return;
-    if (!candidate.size || candidate.size > fileLimit || !fileTypes.includes(candidate.type.toLowerCase())) {
-      setFile(null);
-      setError("请选择 20 MB 以内的常见格式图片或视频。");
-      return;
-    }
-    setError("");
-    setFile(candidate);
-  }
+  // Pasting a screenshot, choosing a file and dropping a file all use the same checks.
+  // Only the send button or Enter submits an attachment.
+  const { getRootProps, getInputProps, open: chooseFile, isDragActive } = useDropzone({
+    noClick: true, noKeyboard: true, multiple: false, disabled: busy,
+    accept: Object.fromEntries(fileTypes.map((type) => [type, []])),
+    minSize: 1, maxSize: fileLimit,
+    onDrop(files, rejected) {
+      const candidate = files[0];
+      if (!candidate || rejected.length || !fileTypes.includes(candidate.type.toLowerCase())) {
+        setFile(null);
+        setError(rejected.length > 1 ? "一次只能添加一个附件。" : "请选择 20 MB 以内的常见格式图片或视频。");
+        return;
+      }
+      setError("");
+      setFile(candidate);
+    },
+  });
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -344,9 +352,16 @@ export default function Chat({ session: initial, saveSession, close }: Props): R
   return createPortal(
     <dialog ref={dialog} className="chat-sheet" aria-label="在线反馈" onCancel={close}
       onClick={(event) => { if (event.target === dialog.current) close(); }}>
-      <div className="chat-room">
-        <header><h2>在线反馈</h2><button type="button" aria-label="关闭对话" onClick={close}>×</button></header>
-        <div className="chat-presence">{offline ? "暂时无法连线" : presence}</div>
+      <div className="chat-room" {...getRootProps()}>
+        <header>
+          <span className="chat-mark"><MessagesSquare size={21} /></span>
+          <div>
+            <h2>在线反馈</h2>
+            <div className="chat-presence" data-offline={offline}>{offline ? "暂时无法连线" : presence}</div>
+          </div>
+          <button type="button" aria-label="关闭对话" onClick={close}><X size={19} /></button>
+        </header>
+        {isDragActive && <div className="chat-drop" role="status"><CloudUpload />松开添加图片或视频</div>}
         <div className="chat-log" role="log" aria-label="消息记录" ref={list}>
           <p className="chat-welcome si-scroll">
             <span className="si-ink" aria-hidden="true" />
@@ -365,21 +380,13 @@ export default function Chat({ session: initial, saveSession, close }: Props): R
         </div>
         {offline && <p role="status">连接中断，正在重试…</p>}
         {error && <p role="alert">{error}</p>}
-        <form onSubmit={send} onPaste={(event) => {
-          const pasted = event.clipboardData.files[0];
-          if (pasted) { event.preventDefault(); pick(pasted); }
-        }}>
+        <form onSubmit={send}>
           {needsHuman && siteKey && <Verification key={round} siteKey={siteKey} onToken={onToken} />}
           {file && <div className="chat-pick">{file.name}<button type="button" onClick={() => setFile(null)}>移除</button></div>}
           <div className="chat-compose">
-            <input hidden ref={input} type="file" accept={fileTypes.join(",")} onChange={(event) => {
-              pick(event.target.files?.[0]);
-              event.target.value = "";
-            }} />
-            <button type="button" aria-label="添加图片或视频" disabled={busy} onClick={() => input.current?.click()}>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-                <rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="8" cy="8" r="1.5" /><path d="m3 17 6-5 4 4 3-3 5 4" />
-              </svg>
+            <input {...getInputProps()} hidden />
+            <button type="button" aria-label="添加图片或视频" title="添加图片或视频，最大 20 MB" disabled={busy} onClick={chooseFile}>
+              <ImagePlus size={21} />
             </button>
             <textarea rows={1} aria-label="输入消息" placeholder="输入反馈或粘贴截图…"
               value={body} disabled={busy} maxLength={2000} onChange={(e) => setBody(e.target.value)}
@@ -389,8 +396,9 @@ export default function Chat({ session: initial, saveSession, close }: Props): R
                   e.currentTarget.form?.querySelector<HTMLButtonElement>("button[type=submit]")?.click();
                 }
               }} />
-            <button type="submit" disabled={busy || (!body.trim() && !file)}>发送</button>
+            <button type="submit" disabled={busy || (!body.trim() && !file)}>发送<SendHorizontal size={16} /></button>
           </div>
+          <small className="chat-tip">支持拖入或粘贴附件，单个文件不超过 20 MB</small>
         </form>
       </div>
     </dialog>, document.body,
